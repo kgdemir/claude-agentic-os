@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """PreToolUse hook for the Bash tool: remind the model when a shell command
-breaks one of the core rules that a command line can show.
+breaks one of the rules that a command line can show.
 
-Checks (see guides/core/agent-working-rules.md):
+Checks (each names its rule: § is guides/core/agent-working-rules.md):
 - git safety (§6, §9): `git add -A` / `git add .`, `git push --force` without
   `--force-with-lease`, `git reset --hard`, `git clean -f`.
 - AI attribution (global CLAUDE.md): a commit, tag, PR, issue or release text
@@ -12,6 +12,9 @@ Checks (see guides/core/agent-working-rules.md):
 - secrets (§9): on `git commit`, added lines in the staged diff that look like
   keys, tokens, private keys or passwords. Only the file and the kind of
   secret are reported, never the value.
+- memsearch folder (guides/plugins/memsearch.md): `memsearch` run in a
+  subfolder of the project whose root holds the index; the relative
+  `milvus.uri` makes a new, empty index in the folder it runs from.
 
 Warn-only: the command always runs. Any unexpected input is let through
 silently, so the hook can never break a session.
@@ -52,6 +55,11 @@ COMMAND_WRAPPERS = {"sudo", "command", "time", "env", "exec"}
 ANSI_C_ESCAPES = {"n": "\n", "t": "\t", "r": "\r"}
 # Commands whose output file holds the text of the files they read.
 COPY_COMMANDS = {"cat", "cp"}
+# memsearch's index under a project root, the calls that never open it (no
+# --milvus-uri option), and the launchers it can run through.
+MEMSEARCH_INDEX = os.path.join(".memsearch", "milvus.db")
+MEMSEARCH_NO_INDEX = {"config", "skills", "summarize", "transcript", "--help", "--version"}
+MEMSEARCH_LAUNCHERS = {"uvx", "timeout", "nice", "nohup"}
 CD_OPTIONS = {"-L", "-P", "-e", "-@", "--"}
 
 # A gate is recognised only as the command a pipe stage runs, never as an
@@ -174,8 +182,10 @@ def git_base(stage: list, cwd: str) -> str:
     return base
 
 
-def pipelines(code: str):
-    """Split a command line into pipelines, each a list of stages (word lists).
+def pipelines(code: str, cwd: str = ""):
+    """Split a command line into pipelines, each a list of stages (word lists),
+    paired with the folder it runs in: cwd, moved by each `cd` (after_cd) and
+    put back when the `( ... )` subshell that ran the `cd` closes.
     Return None when it cannot be tokenised."""
     lexer = shlex.shlex(code, posix=True, punctuation_chars="();<>|&\n")
     lexer.whitespace = " \t\r"
@@ -185,20 +195,27 @@ def pipelines(code: str):
         words = list(lexer)
     except ValueError:
         return None
+    folder, saved = cwd or os.getcwd(), []
     result, stages, stage = [], [], []
-    for word in words:
+    for word in words + [";"]:  # the closing ";" ends the last pipeline
         if word in {"|", "|&"}:
             stages.append(stage)
             stage = []
         elif word and set(word) <= set("&;\n()|"):
             stages.append(stage)
-            result.append([s for s in stages if s])
+            pipeline = [s for s in stages if s]
+            if pipeline:
+                result.append((pipeline, folder))
+                folder = after_cd(pipeline, folder)
             stages, stage = [], []
+            for char in word:
+                if char == "(":
+                    saved.append(folder)
+                elif char == ")" and saved:
+                    folder = saved.pop()
         else:
             stage.append(word)
-    stages.append(stage)
-    result.append([s for s in stages if s])
-    return [p for p in result if p]
+    return result
 
 
 def after_cd(pipeline: list, folder: str) -> str:
@@ -219,15 +236,10 @@ def simple_commands(code: str, cwd: str = "") -> list:
     """Every simple command's words, with the folder it runs in (cwd, moved by
     each `cd`). Quote-aware when the line parses, so a message line inside
     quotes is not a command; split by regex, without folders, otherwise."""
-    folder = cwd or os.getcwd()
-    parsed = pipelines(code)
+    parsed = pipelines(code, cwd)
     if parsed is None:
-        return [(tokens(segment), folder) for segment in SEGMENT_SPLIT.split(code)]
-    result = []
-    for pipeline in parsed:
-        result.extend((stage, folder) for stage in pipeline)
-        folder = after_cd(pipeline, folder)
-    return result
+        return [(tokens(segment), cwd or os.getcwd()) for segment in SEGMENT_SPLIT.split(code)]
+    return [(stage, folder) for pipeline, folder in parsed for stage in pipeline]
 
 
 def is_text_command(stage: list) -> bool:
@@ -305,10 +317,10 @@ def attribution(command: str, code: str, bodies: list, cwd: str) -> list:
     anywhere else (a test file, a grep) are not a commit text."""
     found = ["AI attribution in a commit/PR/issue text (Co-Authored-By or 'Generated with Claude'); "
              "remove it, the global rules forbid it everywhere"]
-    parsed = pipelines(code)
+    parsed = pipelines(code, cwd)
     if parsed is None:
         return found if TEXT_COMMANDS.search(command) and ATTRIBUTION.search(command) else []
-    if not any(is_text_command(stage) for pipeline in parsed for stage in pipeline):
+    if not any(is_text_command(stage) for pipeline, _ in parsed for stage in pipeline):
         return []  # nothing here carries text, so no file needs reading
 
     def fed(words: list) -> str:
@@ -324,12 +336,7 @@ def attribution(command: str, code: str, bodies: list, cwd: str) -> list:
         full = path(folder, name)
         return written[full] if full in written else read_message_file(folder, name)
 
-    folders, folder = [], cwd or os.getcwd()
-    for pipeline in parsed:
-        folders.append(folder)
-        folder = after_cd(pipeline, folder)
-
-    for pipeline, folder in zip(parsed, folders):
+    for pipeline, folder in parsed:
         for stage in pipeline:
             words = strip_prefix(stage)
             name = words[0].rsplit("/", 1)[-1] if words else ""
@@ -341,7 +348,7 @@ def attribution(command: str, code: str, bodies: list, cwd: str) -> list:
                     written[path(folder, words[i + 1])] = text + "".join("\n" + source(folder, f) for f in files)
             if name == "cp" and len(files) > 1:
                 written[path(folder, files[-1])] = "".join("\n" + source(folder, f) for f in files[:-1])
-    for pipeline, folder in zip(parsed, folders):
+    for pipeline, folder in parsed:
         if not any(is_text_command(stage) for stage in pipeline):
             continue
         words = [w for stage in pipeline for w in stage]
@@ -411,6 +418,69 @@ def staged_secrets(command: str, cwd: str) -> list:
             "move real values to the secret store and rotate any that were real (§9)"]
 
 
+def memsearch_args(words: list):
+    """The arguments of a memsearch call, also one run through `uv run` or a
+    launcher such as `uvx`; None when the words do not run memsearch."""
+    words = strip_prefix(words)
+    names = [w.rsplit("/", 1)[-1] for w in words]
+    if names[:1] == ["memsearch"]:
+        return words[1:]
+    launched = names[:2] == ["uv", "run"] or bool(names) and names[0] in MEMSEARCH_LAUNCHERS
+    if launched and "memsearch" in names:
+        return words[names.index("memsearch") + 1:]
+    return None
+
+
+def milvus_uri(args: list):
+    """The value given to --milvus-uri, or None when there is none."""
+    for i, arg in enumerate(args):
+        if arg == "--milvus-uri":
+            return args[i + 1] if i + 1 < len(args) else ""
+        if arg.startswith("--milvus-uri="):
+            return arg.split("=", 1)[1]
+    return None
+
+
+def project_root(start: str) -> str:
+    """The folder whose .memsearch the memsearch plugin uses: CLAUDE_PROJECT_DIR
+    (else the folder memsearch runs in), moved to its git root."""
+    base = os.environ.get("CLAUDE_PROJECT_DIR", "")
+    if not os.path.isdir(base):
+        base = start
+    try:
+        out = subprocess.run(["git", "-C", base, "rev-parse", "--show-toplevel"], capture_output=True,
+                             text=True, timeout=GIT_TIMEOUT_SECONDS, check=False)
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(f"check-bash-command: git root not found for {base}: {exc}", file=sys.stderr)
+        return os.path.realpath(base)
+    return os.path.realpath(out.stdout.strip() if out.returncode == 0 and out.stdout.strip() else base)
+
+
+def memsearch_folder(command: str, cwd: str) -> list:
+    """`memsearch` run inside the project but outside its root, so the relative
+    `milvus.uri` opens an index other than the project's. A root in the home
+    folder is skipped: `~/.memsearch` is memsearch's own config folder."""
+    home = os.path.realpath(os.path.expanduser("~"))
+    for words, start in simple_commands(command, cwd):
+        args = memsearch_args(words)
+        if not args or args[0] in MEMSEARCH_NO_INDEX or "--help" in args:
+            continue
+        uri = milvus_uri(args)
+        if uri is not None and (uri.startswith(("/", "~")) or "://" in uri):
+            continue  # an absolute path or a server: the folder does not matter
+        start = os.path.realpath(start)
+        root = project_root(start)
+        index = os.path.join(root, MEMSEARCH_INDEX)
+        opened = os.path.normpath(os.path.join(start, uri or MEMSEARCH_INDEX))
+        inside = start == root or start.startswith(root + os.sep)
+        if root != home and inside and opened != index and os.path.exists(index):
+            return [f"`memsearch` runs in `{start}`, so the relative `milvus.uri` opens `{opened}` instead of "
+                    f"the project index `{index}`, and makes a new, empty index if none is there. Run it from "
+                    f"`{root}` or pass `--milvus-uri {index}`, and delete a new `.memsearch/` that holds only "
+                    "`milvus.db` (guides/plugins/memsearch.md)"]
+    return []
+
+
 def warnings(event: object) -> list:
     if not isinstance(event, dict) or event.get("tool_name") != "Bash":
         return []
@@ -418,11 +488,12 @@ def warnings(event: object) -> list:
     command = tool_input.get("command") if isinstance(tool_input, dict) else None
     if not isinstance(command, str):
         return []
-    cwd = event.get("cwd") if isinstance(event.get("cwd"), str) else ""
+    cwd = event.get("cwd")
+    cwd = cwd if isinstance(cwd, str) else ""
     code, bodies = split_heredocs(command)
     code = ansi_c_quotes(LINE_CONTINUATION.sub(" ", code))
     return (git_safety(code) + attribution(command, code, bodies, cwd) + gate_pipe(code)
-            + staged_secrets(code, cwd))
+            + staged_secrets(code, cwd) + memsearch_folder(code, cwd))
 
 
 def main() -> int:
@@ -437,7 +508,7 @@ def main() -> int:
         return 0
     if not found:
         return 0
-    reminder = ("This command runs anyway (warn-only hook), but it breaks a core rule: " +
+    reminder = ("This command runs anyway (warn-only hook), but it breaks a rule: " +
                 " | ".join(found) + ". Undo or fix it now if it should not have run.")
     json.dump(
         {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": reminder}},

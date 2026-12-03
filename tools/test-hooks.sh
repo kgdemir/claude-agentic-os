@@ -169,6 +169,51 @@ expect("$'...' next to an unrelated mention", B, bash("""printf $'a\\'b'; grep -
 expect("$' inside double quotes is literal", B, bash("""echo "a$'b" && git commit -m x --trailer Co-authored-by:Bot"""), "AI attribution")
 expect("$' inside double quotes, clean commit", B, bash("""echo "a$'b" && git commit -m x --signoff"""), None)
 expect("$' inside single quotes is literal", B, bash("""echo 'cost $'; grep -rn "Co-Authored-By:" docs; git commit -m "fix: tidy\""""), None)
+# memsearch folder: a git project (the plugin's root) whose index sits at its root, with a
+# stray index nearer than the root and another index in the folder above the project
+saved_env = {key: os.environ.get(key) for key in ("HOME", "CLAUDE_PROJECT_DIR")}
+try:
+    with tempfile.TemporaryDirectory() as parent:
+        parent = os.path.realpath(parent)
+        project = os.path.join(parent, "proj")
+        sub = os.path.join(project, "src", "app")
+        for d in (parent, project, os.path.join(project, "src")):
+            os.makedirs(os.path.join(d, ".memsearch", "milvus.db"))
+        os.makedirs(sub)
+        subprocess.run(["git", "init", "-q", project], check=True)
+        os.environ["CLAUDE_PROJECT_DIR"] = project
+        MS = "instead of the project index"
+        expect("memsearch in a subfolder names the root, not the nearer stray", B,
+               bash('memsearch search "x" --top-k 5', sub), f"--milvus-uri {project}/.memsearch/milvus.db")
+        expect("memsearch after cd into a subfolder", B, bash("cd src/app && memsearch search x", project), MS)
+        expect("memsearch through uv run", B, bash("uv run memsearch search x", sub), MS)
+        expect("memsearch through uvx --from", B, bash("uvx --from 'memsearch[onnx]' memsearch search x", sub), MS)
+        expect("memsearch through timeout", B, bash("timeout 30 memsearch search x", sub), MS)
+        expect("memsearch with a relative --milvus-uri", B, bash("memsearch search x --milvus-uri .memsearch/milvus.db", sub), MS)
+        expect("memsearch at the project root, index in the folder above", B, bash('memsearch search "x"', project), None)
+        expect("memsearch after cd to the root", B, bash(f"cd {project} && memsearch search x", sub), None)
+        expect("memsearch after a cd in a subshell", B, bash("(cd src/app && ls); memsearch search x", project), None)
+        expect("memsearch with an absolute --milvus-uri", B, bash(f"memsearch search x --milvus-uri {project}/.memsearch/milvus.db", sub), None)
+        expect("memsearch with a relative --milvus-uri to the root", B, bash("memsearch search x --milvus-uri=../../.memsearch/milvus.db", sub), None)
+        expect("memsearch config in a subfolder", B, bash("memsearch config get milvus.uri", sub), None)
+        expect("memsearch transcript in a subfolder", B, bash("memsearch transcript abc", sub), None)
+        expect("memsearch search --help in a subfolder", B, bash("memsearch search --help", sub), None)
+        expect("uv pip install memsearch", B, bash("uv pip install memsearch", sub), None)
+        expect("memsearch named, not run", B, bash("grep -rn memsearch .", sub), None)
+        nested = os.path.join(project, "vendor", "lib")
+        subprocess.run(["git", "init", "-q", nested], check=True)
+        expect("memsearch in a nested repo: the root comes from CLAUDE_PROJECT_DIR", B,
+               bash("memsearch search x", nested), MS)
+        del os.environ["CLAUDE_PROJECT_DIR"]
+        expect("no CLAUDE_PROJECT_DIR: the git root of the folder", B, bash("memsearch search x", sub), MS)
+        os.environ["HOME"] = project
+        expect("project root is the home folder", B, bash("memsearch search x", sub), None)
+finally:
+    for key, value in saved_env.items():
+        if value is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = value
 
 # robustness: never break a session
 expect("other tool", B, {"tool_name": "Read", "tool_input": {"file_path": "x"}}, None)
