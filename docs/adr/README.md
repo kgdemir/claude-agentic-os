@@ -26,3 +26,4 @@ renumbered; an accepted ADR is superseded, not rewritten.
 | [0019](0019-ask-llm-text-tasks-to-other-models.md) | Plain text work goes to other models through ask-llm, never code | accepted | 2026-11-25 |
 | [0020](0020-ask-llm-web-fallback-without-keys.md) | ask-llm falls back to the web pages when no API key is set | accepted | 2026-11-25 |
 | [0021](0021-ollama-pick-live-local-model-choice.md) | ollama-pick chooses the local model from ollama.com's live list | accepted | 2026-11-25 |
+| [0022](0022-memsearch-runs-from-the-project-root.md) | memsearch runs from the project root; strays are warned about and listed, never deleted | accepted | 2026-12-04 |

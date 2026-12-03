@@ -64,3 +64,9 @@ refactor in `install.sh` and `tools/test-hooks.sh`.
 ### Risks
 - A false positive repeated often teaches the model to ignore the hook. Each
   new pattern needs a no-warn twin in `tools/test-hooks.sh`.
+
+## Amendment 2026-12-04
+
+The hook also warns when `memsearch` runs below the project root, where its
+relative `milvus.uri` makes a second index (ADR-0022). That check enforces a
+plugin guide, not a core rule, so the warning now says "breaks a rule".

@@ -73,8 +73,8 @@ holding them.
 | **Per-project memory** | memsearch, with a separate database per project so facts never cross repositories |
 | **Statusline** | model, effort, context remaining, session cost, burn rate, git branch with +/− counts |
 | **Templates** | an ADR template, a C4 architecture template and a project `CLAUDE.md` template |
-| **Hooks** (warn; one blocks near a usage limit) | remind Claude: subagent briefs without `Goal:`/`Files:`/`Done:`, shell commands that break a core rule (blanket `git add`, plain force push, `reset --hard`, AI attribution, unpiped gates, secrets in the staged diff), language servers that cannot start, and text searches for a code symbol that the `LSP` tool should answer (ADR-0016); stop a new subagent near the 5-hour or weekly limit (ADR-0015); log memory, guide, skill and agent use, to find what is worth grouping or turning off (ADR-0012) |
-| **Launcher** (optional) | `runclaude <project>` — installs missing tooling, prepares the venv, fast-forwards a clean default branch, opens Claude |
+| **Hooks** (warn; one blocks near a usage limit) | remind Claude: subagent briefs without `Goal:`/`Files:`/`Done:`, shell commands that break a rule (blanket `git add`, plain force push, `reset --hard`, AI attribution, unpiped gates, secrets in the staged diff, `memsearch` run below the project root (ADR-0022)), language servers that cannot start, and text searches for a code symbol that the `LSP` tool should answer (ADR-0016); stop a new subagent near the 5-hour or weekly limit (ADR-0015); log memory, guide, skill and agent use, to find what is worth grouping or turning off (ADR-0012) |
+| **Launcher** (optional) | `runclaude <project>` — installs missing tooling, prepares the venv, fast-forwards a clean default branch, lists stray memsearch indexes, opens Claude |
 | **ask-llm** (with the launcher) | hands plain text work (drafts, translation, summaries) to Gemini, OpenRouter's free models, OpenAI or a local Ollama model, never code (ADR-0019); `ollama-pick` offers the most used local models that fit the GPU (ADR-0021) |
 
 ## Install
@@ -212,7 +212,7 @@ only when `settings.json` does not already carry them:
                                  new agent near the 5-hour or weekly limit the
                                  statusline saves; needs python3
   check-bash-command.py          PreToolUse hook on Bash: warns (never blocks)
-                                 when a command breaks a core rule; on
+                                 when a command breaks a rule; on
                                  git commit it scans the staged diff and names
                                  only the file and kind of a likely secret
   log-usage.py                   PostToolUse hook on Read|Skill|Agent|Task and
@@ -397,6 +397,11 @@ will and will not do:
 - It mirrors `GITHUB_PERSONAL_ACCESS_TOKEN` into `GH_TOKEN` when that variable is
   set, so `gh` and git authenticate without an interactive login. It never writes
   that token anywhere.
+- It **lists** stray memsearch indexes: a `.memsearch/` below the project root
+  left by a run from a subfolder. It prints an `rm -rf` command and never
+  deletes anything; a folder holding `memory/` notes is listed apart and left
+  out of that command. A new session's system prompt asks Claude to raise them,
+  with a count and a `find` command, never the paths found (ADR-0022).
 
 Skip it if you would rather manage your own tooling; the rules work without it.
 

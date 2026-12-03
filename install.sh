@@ -1080,10 +1080,11 @@ fi
 #                          cache expires (ADR-0006); blocks a new agent near
 #                          the 5-hour or weekly limit the statusline saves
 #                          (ADR-0015)
-#   check-bash-command.py  a shell command breaking a core rule: git add -A,
+#   check-bash-command.py  a shell command breaking a rule: git add -A,
 #                          force push, reset --hard, AI attribution, a piped
 #                          gate without pipefail, secrets in the staged diff
-#                          (ADR-0009)
+#                          (ADR-0009), memsearch below the project root
+#                          (ADR-0022)
 #   log-usage.py           PostToolUse on Read|Skill|Agent|Task and
 #                          UserPromptSubmit: appends memory, guide, skill and
 #                          agent use to append-only logs, to find what is

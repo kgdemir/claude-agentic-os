@@ -46,3 +46,9 @@ Introduced in commit `9583c37`.
 - A session started outside a project directory could create or read the wrong
   database; the project-location rule in `CLAUDE.md` makes every session pick a
   project first.
+
+## Amendment 2026-12-04
+
+memsearch's `milvus.uri` is relative, so a run from a subfolder makes a second
+database there. `memsearch` runs from the project root; the Bash hook warns and
+`runclaude` lists the strays (ADR-0022).
