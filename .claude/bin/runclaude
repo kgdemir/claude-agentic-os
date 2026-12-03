@@ -266,6 +266,58 @@ exclude = $MS_EXCLUDE_TOML
 TOML
 fi
 
+# Stray indexes: a memsearch run from a subfolder resolves the relative uri
+# there and leaves a second, unused .memsearch/ beside the real one. Listed
+# only, never deleted: the person checks before removing anything.
+# - The real index is skipped by a text compare: find -path would read [ * ?
+#   in the project path as a pattern.
+# - A folder holding memory/ keeps notes (a nested repo or worktree has its
+#   own index): named apart, never put in the remove command.
+# - -mindepth 1: a project named like an exclude (build, target) must not
+#   prune itself. -print0: any folder name survives, newlines included.
+# - Claude's hint carries no found paths: folder names come from the
+#   repository, and system prompt text is read as instructions. Claude runs
+#   the find itself and reads its output as data.
+CLAUDE_ARGS=()
+MS_NOTICE=""
+MS_FIND=(find "$PROJECT_DIR" -mindepth 1 \( -false)
+for D in "${MS_EXCLUDE_DIRS[@]}"; do
+  MS_FIND+=(-o -name "$D")
+done
+MS_FIND+=(\) -prune -o -type d -name .memsearch)
+MS_FOUND="$(mktemp)"
+if ! "${MS_FIND[@]}" -print0 -prune > "$MS_FOUND"; then
+  echo "!! Stray memsearch index scan stopped early; see the find errors above." >&2
+fi
+STRAYS=()
+NOTED=()
+while IFS= read -r -d '' STRAY; do
+  if [ "$STRAY" = "$MEMSEARCH_DB" ]; then
+    continue
+  elif [ -e "$STRAY/memory" ]; then
+    NOTED+=("$STRAY")
+  else
+    STRAYS+=("$STRAY")
+  fi
+done < "$MS_FOUND"
+rm -f "$MS_FOUND"
+if [ ${#STRAYS[@]} -gt 0 ]; then
+  MS_NOTICE="!! ${#STRAYS[@]} stray memsearch index folder(s) below $PROJECT_DIR (the real index is $MEMSEARCH_DB). Remove after checking:
+   rm -rf$(printf ' %q' "${STRAYS[@]}")"
+  # Told to Claude on a new session's first request (step 11).
+  CLAUDE_ARGS+=(--append-system-prompt "runclaude found ${#STRAYS[@]} stray memsearch index folder(s) \
+below $PROJECT_DIR: .memsearch/ folders without memory/ notes, left by memsearch runs from a subfolder \
+(the milvus.uri is relative); the real index is $MEMSEARCH_DB. At the start of your first reply, tell \
+the user. List them with \`$(printf '%q ' "${MS_FIND[@]}")-print -prune\`, leaving out $MEMSEARCH_DB \
+and any folder holding memory/, and remove them only after the user confirms.")
+fi
+if [ ${#NOTED[@]} -gt 0 ]; then
+  MS_NOTICE="${MS_NOTICE:+$MS_NOTICE
+}!! ${#NOTED[@]} other .memsearch folder(s) below $PROJECT_DIR hold memory/ notes (a nested repo or worktree?); check by hand:
+  $(printf ' %q' "${NOTED[@]}")"
+fi
+[ -z "$MS_NOTICE" ] || echo "$MS_NOTICE" >&2
+
 # -----------------------------
 # 2. System deps
 # -----------------------------
@@ -556,12 +608,16 @@ fi
 # 11. Start Claude
 # -----------------------------
 if command -v claude >/dev/null 2>&1; then
+  # The stray index notice again: the setup output above has scrolled it away.
+  [ -z "$MS_NOTICE" ] || echo "$MS_NOTICE" >&2
   if [ -n "$SESSION_ID" ]; then
     echo "==> Starting Claude (resume session $SESSION_ID)..."
     claude --resume "$SESSION_ID"
   else
     echo "==> Starting Claude..."
-    claude
+    # CLAUDE_ARGS only here: a resumed session keeps the system prompt of its
+    # first request and ignores --append-system-prompt.
+    claude ${CLAUDE_ARGS[@]+"${CLAUDE_ARGS[@]}"}
   fi
 else
   echo "==> claude not on PATH; skipping launch."
