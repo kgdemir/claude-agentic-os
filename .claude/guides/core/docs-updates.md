@@ -33,10 +33,5 @@ Applies to `capabilities.md`, `README.md`, `docs/adr/README.md`, `docs/user-guid
 
 ## ADRs
 
-- After a commit that lands an architectural decision (tech choice, pattern, API/auth/data-model design, infrastructure), record an ADR in `docs/adr/` from `~/.claude/templates/adr-template.md`: status `accepted`, date = commit date, Deciders `{{OWNER_NAME}}`, cite the commit SHA, link related ADRs. Add its row to `docs/adr/README.md`.
-- Skip trivial, UI-only and cleanup commits.
-
-## Authorship and commits
-
-- Never mention Claude, AI or assistant authorship in anything that lands in the repo or is shared (docs, ADRs, PRs, commit messages, code comments). See Ownership & Attribution in global `CLAUDE.md`.
-- Stage named paths only — never `git add -A` or `git add .`; no dotfiles or dot-directories unless told.
+- The exception to "only on request": write one after a commit that lands an architectural
+  decision, as `~/.claude/guides/core/docs-folder.md` says.

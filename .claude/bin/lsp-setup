@@ -2,7 +2,7 @@
 """Find the languages a project uses and set up the LSP plugin and server for each.
 
 An LSP plugin only names its language server; the program is installed on its own,
-and without it the `LSP` tool cannot start (guides/core/lsp.md). install.sh calls this
+and without it the `LSP` tool cannot start (guides/tools/lsp-servers.md). install.sh calls this
 for the default languages plus the ones found under the projects root; runclaude calls
 it for the project it opens (ADR-0018).
 

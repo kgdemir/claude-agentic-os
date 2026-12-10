@@ -54,6 +54,7 @@ with the Read tool before working on that part, and follow it.
 | `.github/workflows/` present | `~/.claude/guides/tools/github-actions.md` |
 | Project has package dependencies and a remote repository | `~/.claude/guides/tools/dependency-updates.md` |
 | Project built with Vite | `~/.claude/guides/tools/vite.md` |
+| An LSP server is missing (the `check-lsp-servers.py` hook warned) or being installed | `~/.claude/guides/tools/lsp-servers.md` |
 | Code starts child processes, any language | `~/.claude/guides/tools/child-processes.md` |
 | Plain text work (drafts, rewording, translation, summaries, many similar texts) | `~/.claude/guides/tools/ask-llm.md` |
 | Project calls `ffmpeg` or `ffprobe` | `~/.claude/guides/tools/ffmpeg.md` |
@@ -80,16 +81,3 @@ with the Read tool before working on that part, and follow it.
 | caveman plugin active (`CAVEMAN MODE` at session start) | `~/.claude/guides/plugins/caveman.md` |
 | context-mode tools (`ctx_*`) available | `~/.claude/guides/plugins/context-mode.md` |
 | memsearch plugin installed | `~/.claude/guides/plugins/memsearch.md` |
-
-## Memory
-
-- Per-project facts: `~/.claude/projects/<project>/memory/` — one fact per
-  `name.md`, one-line pointer in `MEMORY.md` index. Update index, never inline.
-
-## Token use
-
-- Never read entire files unless necessary.
-- Keep token usage minimal.
-- Reuse existing context instead of re-reading files.
-- Avoid duplicate searches.
-- Summarize large outputs.

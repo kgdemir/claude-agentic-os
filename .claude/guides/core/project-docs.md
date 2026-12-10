@@ -1,7 +1,7 @@
 # Project Documentation Files
 
 - Every project has `README.md`, `capabilities.md`, `SECURITY.md` at project root. On create/open: missing one, create it from the real code (never invent facts; unknown item: write `TODO:`).
-- Update them only when the user asks; after a code change, name the doc that would need a line and stop. Workflow: `~/.claude/guides/core/docs-updates.md`.
+- Update them only on request (`~/.claude/guides/core/docs-updates.md`).
 - Style: plain factual English, exact identifiers in backticks (paths, routes, types, config keys, commands). State the reason for non-obvious decisions. Reference ADRs when they exist. No marketing words.
 
 ## README.md

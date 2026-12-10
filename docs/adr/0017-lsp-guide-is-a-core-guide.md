@@ -69,3 +69,13 @@ owner decided the guide must be a ground rule, not read on demand.
   detail about one stack in that stack's guide.
 - An install that is not re-run keeps the old `tools/lsp.md` and an add-on row in a
   hand-edited `~/.claude/CLAUDE.md`; the next install moves the file aside.
+
+## Amendment 2026-12-11
+
+The server setup bullets (check that a server can start, TypeScript 7, a
+missing plugin or server) moved from `core/lsp.md` to the add-on
+`guides/tools/lsp-servers.md`, and the Razor rule to `stacks/aspnet-core.md`.
+They matter only when a server is missing or a Razor project is open, and
+`check-lsp-servers.py` pastes the setup guide into its warning (ADR-0025).
+`core/lsp.md` keeps the navigation rules decided here and a pointer to the
+setup guide.

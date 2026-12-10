@@ -17,3 +17,11 @@ Applies to ASP.NET Core web apps and APIs (MVC/Razor, minimal APIs, controllers)
   *Why: one error shape lets clients show real messages; a stack trace in production tells an attacker the internals.*
 - **Secrets stay out of `appsettings*.json`** in the repo: user secrets in development, environment variables or a vault in production.
   *Why: `appsettings.json` is committed and copied into every publish folder.*
+- **Templates the server does not read still need grep.** `csharp-ls` reads `.cs` only, and no
+  official plugin covers Razor (`.cshtml`, `.razor`) or HTML, so `findReferences` on a C# model
+  property, action or view component misses its uses in views, tag helpers and `asp-*`
+  attributes. For a rename or delete in an MVC, Razor Pages or Blazor project, take the
+  `LSP` results for `.cs` and add a grep over the view files, and say which part came from which.
+  The `check-symbol-search.py` hook stays silent on a search scoped to those files.
+  *Why: a reference list from the server reads as complete, and the view that still names the
+  old property fails only at runtime.*

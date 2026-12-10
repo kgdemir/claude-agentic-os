@@ -146,7 +146,7 @@ only when `settings.json` does not already carry them:
     project-docs.md              README.md, capabilities.md, SECURITY.md
     docs-updates.md              docs change on request; baseline marker
     docs-folder.md               docs/adr/ and docs/architecture.md (C4)
-    lsp.md                       code lookups through the LSP tool, not grep; missing servers
+    lsp.md                       code lookups through the LSP tool, not grep
     network-downloads.md         downloads on a hotspot or unknown network wait
                                  for a yes; 10 MB limit
   stacks/                        read when the project uses that stack
@@ -173,6 +173,7 @@ only when `settings.json` does not already carry them:
     github-actions.md            SHA-pinned actions, least privilege, no script injection
     dependency-updates.md        Dependabot/Renovate grouping, majors one at a time
     skills.md                    which skill, review command or plugin to use for a task
+    lsp-servers.md               check and install language servers for the LSP tool
   features/                      read when the project has that feature
     realtime-media.md            WebSocket, SignalR, WebRTC, SFU: docs and hub rules
     ai-models.md                 model docs, output coverage, timeouts, GPU pins

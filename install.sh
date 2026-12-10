@@ -745,7 +745,7 @@ print(f"    enabled {len(ids)} plugin(s), auto-update on, in {path}")
 PY
 
   # An LSP plugin only names its language server; the program is installed on
-  # its own, and without it the LSP tool cannot start (guides/core/lsp.md).
+  # its own, and without it the LSP tool cannot start (guides/tools/lsp-servers.md).
   # Asked like any missing tool: --install-deps installs, --no-deps prints.
   LSP_ANSWER=ask
   if [ "$INSTALL_DEPS" = "yes" ]; then
