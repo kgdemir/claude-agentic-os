@@ -6,7 +6,8 @@ browser installs, a big `git clone`, any large file.
 - **A download on a phone hotspot or an unknown network waits for the user.** The
   `check-bash-command.py` hook blocks a Bash download there. A hotspot is a metered, tethered or
   mobile line, or a Wi-Fi with a phone name (a bare `iPhone` counts); unknown is any network not
-  in `~/.claude/main-networks.txt`, once that file lists main lines. The block message says what
+  in `~/.claude/main-networks.txt` once that file lists main lines, and a Wi-Fi named like a
+  mobile router (`5G`, `LTE`) until it is listed. The block message says what
   to do, including the command that marks an unmarked hotspot as metered on this OS; run that
   only on the user's yes.
   *Cost: an Open WebUI image pull and its retry loop used about 2.5 GB of a 15 GB hotspot plan

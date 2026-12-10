@@ -95,9 +95,17 @@ TETHER_DRIVERS = {"rndis_host": "USB tethering (Android)", "ipheth": "USB tether
 # hotspot may be named just `Iphone`. Short words must stand alone, so
 # `motorway` or `revivo` do not match.
 HOTSPOT_NAME = re.compile(
-    r"iphone|ipad|android|galaxy|redmi|xiaomi|huawei|pixel|oneplus|realme|mifi|jetpack|superbox"
+    r"iphone|ipad|android|galaxy|redmi|pixel|oneplus|realme|mifi|jetpack|superbox"
     r"|ki[sş]iye ait|ki[sş]inin"
-    r"|(?<![a-z0-9])(?:poco|oppo|vivo|moto|4(?:\.5)?g|5g|lte)(?![a-z])",
+    r"|(?<![a-z0-9])(?:poco|oppo|vivo|moto)(?![a-z])",
+    re.IGNORECASE,
+)
+# Names a phone or mobile router may have, but a home router too: the brands
+# that make both, and a band or mobile word (`HUAWEI-5G-CPE`, but also
+# `TurkTelekom_XXXX_5G`). Such a network is treated as unknown, not as a
+# hotspot, so the user can remember it as a main line. `2.4G` is a Wi-Fi band.
+MAYBE_MOBILE_NAME = re.compile(
+    r"xiaomi|huawei|(?<![a-z0-9.])(?:4(?:\.5)?g|5g|lte)(?![a-z])",
     re.IGNORECASE,
 )
 # Commands that download, as the command word and the words after it (options
@@ -122,12 +130,45 @@ DOWNLOADS = {
     ("dotnet", "restore"), ("dotnet", "tool", "install"), ("dotnet", "workload", "install"),
     ("cargo", "install"), ("cargo", "fetch"), ("go", "install"), ("go", "mod", "download"),
     ("rustup", "update"), ("rustup", "toolchain", "install"),
+    ("claude", "plugin", "install"), ("claude", "plugin", "update"),
+    ("claude", "plugin", "marketplace", "add"), ("claude", "plugin", "marketplace", "update"),
+}
+# Options that take a value and may come before the words matched above
+# (`docker compose -f x.yml up`, `npm --prefix web install`), per command word.
+OPTIONS_WITH_VALUE = {
+    "docker": {"-c", "--context", "-H", "--host", "--config", "-l", "--log-level", "-f", "--file",
+               "-p", "--project-name", "--env-file", "--profile", "--project-directory"},
+    "docker-compose": {"-f", "--file", "-p", "--project-name", "--env-file", "--profile", "--project-directory"},
+    "podman": {"-c", "--connection", "--url", "--root", "--runroot"},
+    "npm": {"--prefix", "-w", "--workspace"}, "pnpm": {"-C", "--dir", "-F", "--filter"},
+    "yarn": {"--cwd"}, "bun": {"--cwd"}, "npx": {"-p", "--package"},
+    "uv": {"--directory", "--project", "--cache-dir", "--config-file", "-p", "--python"},
+    "poetry": {"-C", "--directory", "-P", "--project"},
+    "pip": {"--proxy", "--cache-dir", "--log"}, "pip3": {"--proxy", "--cache-dir", "--log"},
+    "apt": {"-o", "-c", "-t"}, "apt-get": {"-o", "-c", "-t"}, "dnf": {"-c", "--releasever", "--installroot"},
+    "cargo": {"--config", "-Z", "-C"}, "go": {"-C"}, "dotnet": {"-d", "--diagnostics"},
+}
+# Words that run the command after them, with their options that take a value:
+# `sudo -u x apt install`, `timeout -s KILL 600 docker pull` (timeout also
+# takes a duration), `nohup`, `nice -n 5`, `xargs -n1 docker pull`.
+LAUNCHERS = {
+    "sudo": {"-u", "-g", "-h", "-p", "-C", "-D", "-r", "-t", "-U"}, "env": {"-u", "-C", "-S"},
+    "timeout": {"-s", "-k", "--signal", "--kill-after"}, "nice": {"-n", "--adjustment"},
+    "nohup": set(), "time": set(), "command": set(), "exec": set(), "stdbuf": {"-i", "-o", "-e"},
+    "xargs": {"-n", "-I", "-L", "-P", "-d", "-E", "-s", "-a", "--max-args", "--replace",
+              "--max-procs", "--delimiter", "--arg-file"},
 }
 DOWNLOAD_WORDS_MAX = max(len(pattern) for pattern in DOWNLOADS)
 PYTHON_NAMES = re.compile(r"^python(\d+(\.\d+)?)?$")
 FETCHERS = {"curl", "wget"}
 SHELLS = {"sh", "bash", "zsh"}
-CURL_OUTPUT_OPTIONS = {"--output", "--remote-name", "--remote-name-all", "--output-dir"}
+CURL_REMOTE_NAME = {"--remote-name", "--remote-name-all", "--output-dir"}
+CURL_OUTPUT = "--output"
+# curl's one-letter options that take a value: in a bundle such as `-XPOST`
+# the rest of the bundle is that value, so an `o` in it is not -o.
+CURL_SHORT_WITH_VALUE = set("AbcCdDeEFHKmoPQrtTuUwxXyYz")
+# Places that keep nothing: -o /dev/null (status checks) and -o - (stdout).
+CURL_DISCARD = {"/dev/null", "-"}
 
 # A gate is recognised only as the command a pipe stage runs, never as an
 # argument (`grep x tools/check.sh | head` runs grep, not the gate).
@@ -548,38 +589,95 @@ def memsearch_folder(command: str, cwd: str) -> list:
     return []
 
 
+def launched(words: list) -> list:
+    """The words of the command a launcher line runs: env assignments, `sudo -E`,
+    `timeout 600`, `nohup` and the like dropped."""
+    while words:
+        launcher = words[0].rsplit("/", 1)[-1]
+        if "=" in words[0] and not words[0].startswith("-"):
+            words = words[1:]
+            continue
+        if launcher not in LAUNCHERS:
+            break
+        words = words[1:]
+        while words and words[0].startswith("-") and words[0] != "-":
+            option, words = words[0], words[1:]
+            if option == "--":
+                break
+            if option in LAUNCHERS[launcher]:
+                words = words[1:]
+        if launcher == "timeout":
+            words = words[1:]  # the duration
+    return words
+
+
 def command_names(words: list) -> list:
     """The command word's base name and the words after it that are not
-    options; `python -m pip` reads as `pip`."""
-    words = strip_prefix(words)
+    options or option values; `python -m pip` reads as `pip`."""
+    words = launched(words)
     if len(words) > 1 and PYTHON_NAMES.match(words[0].rsplit("/", 1)[-1]) and words[1] == "-m":
         words = words[2:]
     if not words:
         return []
-    return [words[0].rsplit("/", 1)[-1]] + [w for w in words[1:] if not w.startswith("-")]
+    names, skip = [words[0].rsplit("/", 1)[-1]], False
+    takes_value = OPTIONS_WITH_VALUE.get(names[0], set())
+    for word in words[1:]:
+        if skip:
+            skip = False
+        elif word.startswith("-"):
+            skip = word in takes_value
+        else:
+            names.append(word)
+    return names
 
 
 def curl_saves(words: list) -> bool:
-    """curl writing to a file: -o/-O (also in a bundle such as -fsSLO), a long
-    output option, or a `>` redirect that is not stderr or /dev/null."""
-    for i, word in enumerate(words):
-        if word in CURL_OUTPUT_OPTIONS or word.startswith("--output="):
+    """curl writing to a file: -O or -o (also in a bundle such as -fsSLO), a
+    long output option, or a `>` redirect that is not stderr or /dev/null.
+    -o /dev/null and -o - keep nothing."""
+    i = 1
+    while i < len(words):
+        word = words[i]
+        if word in CURL_REMOTE_NAME:
             return True
-        if re.fullmatch(r"-[A-Za-z]+", word) and ("o" in word or "O" in word):
+        if word == CURL_OUTPUT or word.startswith(CURL_OUTPUT + "="):
+            target = word.partition("=")[2] if "=" in word else (words[i + 1] if i + 1 < len(words) else "")
+            if target not in CURL_DISCARD:
+                return True
+        elif re.fullmatch(r"-[A-Za-z]+", word):
+            for j, letter in enumerate(word[1:], 1):
+                if letter == "O":
+                    return True
+                if letter in CURL_SHORT_WITH_VALUE:
+                    value = word[j + 1:]
+                    if not value:
+                        value = words[i + 1] if i + 1 < len(words) else ""
+                        i += 1
+                    if letter == "o" and value not in CURL_DISCARD:
+                        return True
+                    break
+        elif word in {">", ">>"} and words[i - 1] != "2" and words[i + 1:i + 2] != ["/dev/null"]:
             return True
-        if word in {">", ">>"} and words[i - 1] != "2" and words[i + 1:i + 2] != ["/dev/null"]:
-            return True
+        i += 1
     return False
 
 
 def download(stage: list, next_stage: list) -> str:
     """The download one simple command makes, named for the message; "" if none."""
+    stage = launched(stage)
+    if stage and stage[0].rsplit("/", 1)[-1] in SHELLS:  # `bash -c '...'` runs the string
+        for i, word in enumerate(stage[1:], 1):
+            if not word.startswith("-"):
+                break
+            if re.fullmatch(r"-[A-Za-z]*c[A-Za-z]*", word):
+                inner, _ = downloads(stage[i + 1] if i + 1 < len(stage) else "", "")
+                return inner[0] if inner else ""
     git = git_words(stage)
     names = ["git", git[0]] + [w for w in git[1] if not w.startswith("-")] if git else command_names(stage)
     for size in range(min(len(names), DOWNLOAD_WORDS_MAX), 0, -1):
         if tuple(names[:size]) in DOWNLOADS:
             return " ".join(names[:size])
-    if names[:1] == ["curl"] and curl_saves(strip_prefix(stage)):
+    if names[:1] == ["curl"] and curl_saves(stage):
         return "curl to a file"
     shell = command_names(next_stage)[:1]
     if names[:1] and names[0] in FETCHERS and shell and shell[0] in SHELLS:
@@ -600,10 +698,17 @@ class NetworkError(Exception):
     """nmcli could not tell which network is in use."""
 
 
+class NoNetworkTool(NetworkError):
+    """nmcli is not installed (macOS, Windows, WSL, Linux without
+    NetworkManager), so the network can never be read here."""
+
+
 def nmcli(*args: str) -> str:
     try:
         out = subprocess.run(["nmcli", *args], capture_output=True, text=True, check=False,
                              timeout=NETWORK_TIMEOUT_SECONDS, env={**os.environ, "LC_ALL": "C"})
+    except FileNotFoundError as exc:
+        raise NoNetworkTool("nmcli is not installed, so the network cannot be read") from exc
     except (OSError, subprocess.SubprocessError) as exc:
         raise NetworkError(f"nmcli did not run: {exc}") from exc
     if out.returncode != 0:
@@ -655,7 +760,12 @@ def uplinks() -> list:
 
 def add_network() -> int:
     """Remember the networks in use as main lines: append their names to
-    main-networks.txt. Run only after the user chose to."""
+    main-networks.txt. Run only after the user chose to. Refused on a hotspot:
+    a phone line is never a main line."""
+    verdict, detail = network()
+    if verdict == "hotspot":
+        print(f"no network added: {detail}; a hotspot is never a main line", file=sys.stderr)
+        return 1
     try:
         names = list(dict.fromkeys(name for _, _, _, name in uplinks()))
     except NetworkError as exc:
@@ -708,11 +818,12 @@ def print_metered_commands() -> int:
 
 def network():
     """(verdict, detail). Verdicts: `hotspot` (a sign of a phone or mobile
-    line), `unknown` (main lines are listed but none is in use, or nmcli cannot
-    tell), `main`, and `open` (no main lines listed and no hotspot sign)."""
+    line), `unknown` (main lines are listed but none is in use, a name that may
+    be a mobile router's, or nmcli cannot tell), `main`, and `open` (no main
+    lines listed and no sign, or no nmcli to read the network with)."""
     main = main_networks()
     try:
-        signs, names, on_main = [], [], False
+        signs, doubts, names, on_main = [], [], [], False
         for dev, kind, conn, name in uplinks():
             names.append(f"{kind} `{name}`")
             if kind in MOBILE_TYPES:
@@ -732,11 +843,17 @@ def network():
                     sign += (f" but is not marked metered; offer to mark it, and only on the user's yes "
                              f"use {metered_command(conn)}")
                 signs.append(sign)
+            elif kind == "wifi" and MAYBE_MOBILE_NAME.search(name):
+                doubts.append(f"Wi-Fi `{name}` has a name a mobile router may have")
+    except NoNetworkTool as exc:
+        return "open", str(exc)
     except NetworkError as exc:
         return ("unknown" if main else "open"), str(exc)
     in_use = ", ".join(names) or "no connected network"
     if signs:
         return "hotspot", "; ".join(signs)
+    if doubts:
+        return "unknown", "; ".join(doubts) + f", and it is not listed in {MAIN_NETWORKS_FILE}"
     if not main:
         return "open", f"{in_use}; no main lines listed in {MAIN_NETWORKS_FILE}"
     if on_main:

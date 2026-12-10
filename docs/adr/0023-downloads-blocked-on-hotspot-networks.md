@@ -95,3 +95,27 @@ Implemented in commit `2d10235`.
   main line.
 - A download command not in the hook's list runs unchecked; the guide sends the
   model to `--network` first.
+
+## Amendment 2026-12-11
+
+A review found misses and false blocks, fixed in the hook:
+
+- Launchers and their options are skipped (`sudo -E`, `env -i`,
+  `timeout 600`, `nohup`, `nice -n`, `xargs -n`), and so are options that take
+  a value before the matched words (`docker compose -f x.yml up`,
+  `npm --prefix web install`). `bash -c '...'` is read inside.
+  `claude plugin install` and `update`, and `claude plugin marketplace add`
+  and `update`, are downloads.
+- curl saves only with `-O`, or `-o` to a file: in a bundle such as `-XPOST`
+  the letters after a value-taking option are its value, and `-o /dev/null`
+  or `-o -` keeps nothing.
+- Only phone names make a hotspot. A name home routers also carry
+  (`huawei`, `xiaomi`, `4G`, `5G`, `LTE`; `2.4G` is a Wi-Fi band) makes the
+  network unknown, even with no main lines listed, so remembering it is
+  offered. This replaces the risk "a home router named with `5G` counts as a
+  hotspot".
+- With no `nmcli` installed the network can never be read, so the verdict is
+  `open`, not `unknown`; before, a listed main line blocked every download
+  there.
+- `--add-network` refuses a hotspot, so the rule "never remember a hotspot"
+  no longer depends on the guide alone.

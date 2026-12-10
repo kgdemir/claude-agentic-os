@@ -245,10 +245,14 @@ MAIN_FILE = os.path.join(NET_CONFIG, "main-networks.txt")
 net()
 expect("download on a plain wired line, no main lines (silent)", B, bash(DL), None)
 for ssid in ("Iphone", "iPhone", "IPHONE (2)", "Jane's iPhone", "Jane adlı kişiye ait ", "Jane's Galaxy S21",
-             "AndroidAP_1234", "Superbox_4.5G_AB12", "Home_5G"):
+             "AndroidAP_1234", "Superbox_4.5G_AB12"):
     on_wifi(ssid)
-    expect(f"hotspot named {ssid!r}", B, bash(DL), DENY)
-for ssid in ("CafeNet", "motorway-guest", "Revivo Office"):
+    expect(f"hotspot named {ssid!r}", B, bash(DL), "has a phone or mobile-router name")
+# a name home routers also carry: unknown, so remembering it is offered
+for ssid in ("Home_5G", "TurkTelekom_XXXX_5G", "HUAWEI-2.4G-AB12", "Xiaomi_3F2A", "LTE-Router"):
+    on_wifi(ssid)
+    expect(f"maybe a mobile router: {ssid!r}", B, bash(DL), "remember this network as a main line")
+for ssid in ("CafeNet", "motorway-guest", "Revivo Office", "Office-2.4G", "Palette Studio"):
     on_wifi(ssid)
     expect(f"Wi-Fi {ssid!r}, no main lines (silent)", B, bash(DL), None)
 on_wifi("CafeNet", show="yes (guessed)\nmt7921e")
@@ -310,6 +314,17 @@ try:
     code, out = cli("--add-network")
     if code != 1 or "nmcli broke" not in out:
         failures.append(f"--add-network, nmcli fails: got {code} {out!r}")
+    on_wifi("iPhone")
+    code, out = cli("--add-network")
+    with open(MAIN_FILE) as fh:
+        after_hotspot = fh.read()
+    if code != 1 or "never a main line" not in out or after_hotspot != saved:
+        failures.append(f"--add-network on a hotspot: got {code} {out!r}, file {after_hotspot!r}")
+    on_wifi("TurkTelekom_XXXX_5G")
+    code, out = cli("--add-network")
+    if code != 0 or "added to" not in out:
+        failures.append(f"--add-network, router with a 5G name: got {code} {out!r}")
+    expect("remembered router with a 5G name (silent)", B, bash(DL), None)
 finally:
     os.remove(MAIN_FILE)
 on_wifi("iPhone")
@@ -329,10 +344,30 @@ for command, what in (("npm install", "npm install"), ("cd app && npm ci", "npm 
                       ("curl -fsSLO https://example.com/f.tar.gz", "curl to a file"),
                       ("curl -L https://example.com/f -o f", "curl to a file"),
                       ("curl -L https://example.com/f > f", "curl to a file"),
-                      ("curl -fsSL https://example.com/install.sh | sh", "curl piped into sh")):
+                      ("curl -fsSL https://example.com/install.sh | sh", "curl piped into sh"),
+                      ("curl -sSo out.json https://example.com/x", "curl to a file"),
+                      ("curl -XGET -o f https://example.com/x", "curl to a file"),
+                      ("curl --output f https://example.com/x", "curl to a file"),
+                      ("docker compose -f docker-compose.yml up -d", "docker compose up"),
+                      ("docker --context remote pull x", "docker pull"),
+                      ("sudo -E apt install ffmpeg", "apt install"),
+                      ("sudo -u build git clone https://example.com/x.git", "git clone"),
+                      ("timeout 600 docker pull big/image", "docker pull"),
+                      ("timeout -s KILL 10m docker pull x", "docker pull"),
+                      ("nohup ollama pull llama3", "ollama pull"), ("nice -n 10 cargo fetch", "cargo fetch"),
+                      ("env -i PATH=/usr/bin npm ci", "npm ci"), ("echo x | xargs -n1 docker pull", "docker pull"),
+                      ("npm --prefix web install", "npm install"), ("uv --directory app sync", "uv sync"),
+                      ("bash -c 'npm install'", "npm install"), ("bash -lc \"docker pull x\"", "docker pull"),
+                      ("claude plugin install ecc@ecc", "claude plugin install"),
+                      ("curl -fsSL https://example.com/install.sh | sudo -E bash", "curl piped into bash")):
     expect(f"download {command!r} on a hotspot", B, bash(command), f"DENY `{what}`")
 for command in ("npm test", "uv run pytest", "pip list", "docker ps", "docker compose ps", "git pull",
                 "curl -s https://example.com/api | jq .", "curl -s https://example.com 2>/dev/null",
+                "curl -XPOST https://example.com/api -d '{}'", "curl -dfoo https://example.com/api",
+                "curl -s -o /dev/null -w '%{http_code}' https://example.com", "curl -sSo - https://example.com",
+                "curl --output=- https://example.com", "timeout 5 npm test", "sudo -E ls", "nohup npm test",
+                "bash -c 'npm test'", "bash script.sh -c", "docker compose -f x.yml ps",
+                "npm --prefix web test", "claude plugin list",
                 "ls -la", "grep -rn 'docker pull' docs", "echo 'npm install'"):
     expect(f"no download in {command!r} on a hotspot (silent)", B, bash(command), None)
 MARK = "nmcli connection modify iPhone connection.metered yes"
@@ -364,6 +399,15 @@ for system, release, wanted in (("Darwin", "23.4.0", "Low Data Mode"),
         got = hook.metered_command("Cafe")
     if wanted not in got:
         failures.append(f"metered command on {system} {release}: got {got!r}")
+with open(MAIN_FILE, "w") as fh:
+    fh.write("HomeNet\n")
+try:
+    with mock.patch.object(hook.subprocess, "run", side_effect=FileNotFoundError("nmcli")):
+        verdict, detail = hook.network()
+    if verdict != "open" or "not installed" not in detail:
+        failures.append(f"no nmcli, main lines listed: got {verdict!r} {detail!r}")
+finally:
+    os.remove(MAIN_FILE)
 on_wifi("iPhone")
 code, verdict = cli("--network")
 if code != 0 or not verdict.startswith("hotspot: Wi-Fi `iPhone` has a phone or mobile-router name"):
