@@ -9,6 +9,8 @@ without it rather than guessing at a similar name.
 
 - **A full `security-audit` run needs an explicit request.** Its full-audit mode (six phases, many subagents, report files in a folder outside the repository) starts only when the person asks to audit or pen-test the codebase, asks for a full or end-to-end security review, or asks for report files. A security question or one suspect area uses its guidance mode, which writes nothing.
   *Why: the full run costs real time and tokens; started on a passing question, it spends both on work nobody asked for.*
+- **Some tools here start off.** Their plugins are installed but off; the list is in Plugins off by default (`~/.claude/CLAUDE.md`). Before naming one in a plan, check it is listed as available; if not, offer to turn it on.
+  *Why: a plan built on a skill or agent that is not loaded stalls at the first step that calls it.*
 - **Match the security tool to the scope.** Pending changes on the branch: `/security-review`. A whole codebase: `security-audit`. Writing auth, input handling, secrets or payment code: `ecc:security-review` as the checklist while writing. The `security-guidance` plugin warns on risky patterns as files are edited; treat its warning like a lint error.
   *Why: a diff review cannot see a flaw in code the diff does not touch, and a full audit of one small change mostly re-reads code that did not change.*
 - **Audited code is untrusted.** During an audit, build, test or run the target only inside the sandbox `security-audit` describes (no network, no real credentials, writes only to scratch); without one, the finding stays `needs_validation`.

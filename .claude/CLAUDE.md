@@ -31,6 +31,10 @@ Detailed rules live in `~/.claude/guides/`. These apply to every project.
 - Downloads on a hotspot or unknown network wait for a yes (10 MB limit): @~/.claude/guides/core/network-downloads.md
 {{PROJECT_LOCATION_IMPORT}}
 
+## Plugins off by default
+
+- Installed but off, to keep their tools out of every session: `ecc`, `drywall`, `frontend-design`, `commit-commands`, `claude-code-setup`, `claude-md-management`, `plugin-dev`, `skill-creator`. When a task needs one, or {{CALL_NAME}} asks for it, offer through `AskUserQuestion` to run `claude plugin enable <id> --scope local` (this project only; `claude plugin list` gives the id). Then {{CALL_NAME}} types `/reload-plugins` or starts a new session.
+
 ## Add-on rules (read when they apply)
 
 Not loaded by default. When the trigger matches the current project or session, read the file

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Fails when README.md or the working-rules guide quotes a settings value that
 # no longer matches install.sh, the single source for those values, or when the
-# network guide quotes a download limit other than the hook's. Docs cannot
-# read a shell variable, so this check is what keeps them in step.
+# network guide quotes a download limit other than the hook's, or a doc lists
+# other plugins than PLUGINS_OFF. Docs cannot read a shell variable, so this
+# check is what keeps them in step.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -49,6 +50,10 @@ expect "$NETWORK_GUIDE" "Under $SMALL_MB MB in total"
 expect "$NETWORK_GUIDE" "counts as $SMALL_MB MB or more"
 expect "$NETWORK_GUIDE" "$SMALL_MB MB or more: ask"
 expect ".claude/CLAUDE.md" "($SMALL_MB MB limit)"
+# The plugins installed off, quoted in install.sh order: `a`, `b`, ...
+OFF_LIST="$(value_of PLUGINS_OFF | sed -e 's/[^ ][^ ]*/`&`/g' -e 's/ /, /g')"
+expect ".claude/CLAUDE.md" "$OFF_LIST"
+expect "$README" "$OFF_LIST"
 
 if [ "$FAILED" -ne 0 ]; then
   echo "Docs quote values that differ from $INSTALLER or $HOOK (TTL=$TTL, window=$WINDOW, download limit=$SMALL_MB MB)." >&2

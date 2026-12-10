@@ -130,3 +130,7 @@ the `skills` CLI version is pinned, and re-running the installer is what
 updates the skill. That is a convenience decision, not a security one. If you would rather pin what runs,
 install with `--no-plugins` and add the plugins yourself, or turn `autoUpdate`
 off for each marketplace in `~/.claude/settings.json` afterwards.
+
+ECC, drywall and six official plugins are installed but off (ADR-0024). A
+plugin that is off runs none of its hooks, MCP servers or agents until a
+project turns it on, but its files are still downloaded and auto-updated.

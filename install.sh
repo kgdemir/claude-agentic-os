@@ -493,6 +493,10 @@ nikhaldi/drywall
 https://github.com/affaan-m/ECC.git
 zilliztech/memsearch
 anthropics/claude-plugins-official code-review pr-review-toolkit code-simplifier feature-dev commit-commands superpowers frontend-design security-guidance claude-code-setup claude-md-management plugin-dev skill-creator context7 github playwright typescript-lsp csharp-lsp"
+# Installed but left off: together about 48K tokens of context in every session,
+# and rarely used. Turned on per project when a task needs one (ADR-0024). The
+# CLAUDE.md template lists them; tools/check-values.sh keeps the two in step.
+PLUGINS_OFF="ecc drywall frontend-design commit-commands claude-code-setup claude-md-management plugin-dev skill-creator"
 
 # Language servers for the LSP plugins above, plus the plugin and server for
 # each language found under the projects root (ADR-0018). One helper does both
@@ -512,8 +516,9 @@ if [ -z "$WITH_PLUGINS" ]; then
     echo "Plugin set: caveman, context-mode, drywall, ecc, memsearch, and 17 plugins"
     echo "from Anthropic's official marketplace (review, security, Claude setup, MCP"
     echo "and LSP tools). The installer adds each marketplace, installs the latest"
-    echo "version of the listed plugins, enables them, and turns on auto-update so"
-    echo "later versions arrive by themselves."
+    echo "version of the listed plugins, and turns on auto-update so later versions"
+    echo "arrive by themselves. ECC and seven rarely used plugins stay off until a"
+    echo "project turns them on; the rest are enabled."
     ANSWER="$(ask 'Install them?' 'yes')"
     case "$ANSWER" in [Nn]*) WITH_PLUGINS=no ;; *) WITH_PLUGINS=yes ;; esac
   fi
@@ -651,6 +656,18 @@ PY
     echo "!! No marketplace catalogs found; nothing installed." >&2
   fi
 
+  # The on/off settings the person already has, read before `claude plugin
+  # install` writes its own: the settings merge below keeps them (ADR-0002).
+  PRESET_PLUGINS="$(python3 - "$DEST/settings.json" <<'PY'
+import json, sys
+try:
+    with open(sys.argv[1]) as fh:
+        print(json.dumps(json.load(fh).get("enabledPlugins", {})))
+except (OSError, ValueError, AttributeError):  # missing or malformed: the merge reports it
+    print("{}")
+PY
+)"
+
   while IFS= read -r PLUGIN_ID; do
     [ -n "$PLUGIN_ID" ] || continue
     if claude plugin install "$PLUGIN_ID" >/dev/null 2>&1; then
@@ -685,8 +702,9 @@ PLUGIN_ID_LIST
       ;;
   esac
 
-  # Record the result in settings.json: enable each plugin, turn on auto-update
-  # for each marketplace, and set the two environment values the set expects.
+  # Record the result in settings.json: turn each plugin on or off, turn on
+  # auto-update for each marketplace, and set the two environment values the set
+  # expects.
   SETTINGS="$DEST/settings.json"
   # One backup per run, taken before the first change: a later step must not
   # overwrite it with an already-merged copy.
@@ -695,6 +713,7 @@ PLUGIN_ID_LIST
     echo "    backed up  $SETTINGS.backup-$STAMP"
   fi
   PLUGIN_IDS="$INSTALLED_PLUGIN_IDS" PLUGIN_SOURCES="$PLUGIN_SOURCES" \
+  PLUGINS_OFF="$PLUGINS_OFF" PRESET_PLUGINS="$PRESET_PLUGINS" \
   ECC_DISABLED_HOOKS="$ECC_DISABLED_HOOKS" CLAUDE_DEST="$DEST" \
   python3 - "$SETTINGS" <<'PY'
 import json, os, pathlib, sys
@@ -713,8 +732,14 @@ except Exception as exc:                          # malformed file: leave it alo
 
 ids = [i.strip() for i in os.environ["PLUGIN_IDS"].splitlines() if i.strip()]
 enabled = data.setdefault("enabledPlugins", {})
+preset = json.loads(os.environ["PRESET_PLUGINS"])
+off = set(os.environ["PLUGINS_OFF"].split())
 for plugin_id in ids:
-    enabled[plugin_id] = True
+    if plugin_id in preset:                      # the person's choice stands
+        enabled[plugin_id] = preset[plugin_id]
+    else:
+        enabled[plugin_id] = plugin_id.split("@", 1)[0] not in off
+turned_on = sum(1 for i in ids if enabled[i] is True)
 
 # autoUpdate lives in settings, not in the CLI, so it is written here.
 dest = pathlib.Path(os.environ["CLAUDE_DEST"])
@@ -741,7 +766,7 @@ if hooks:
 with open(path, "w") as fh:
     json.dump(data, fh, indent=2)
     fh.write("\n")
-print(f"    enabled {len(ids)} plugin(s), auto-update on, in {path}")
+print(f"    {turned_on} of {len(ids)} plugin(s) on, the rest off; auto-update on, in {path}")
 PY
 
   # An LSP plugin only names its language server; the program is installed on

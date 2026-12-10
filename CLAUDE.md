@@ -38,8 +38,8 @@ per-person placeholders and installs them into `~/.claude`.
 - `tools/sync-live.sh [--dry-run]` — copy changed pack files into the live
   `~/.claude`, answers from the gitignored `tools/sync-live.local` (ADR-0010).
 - `tools/check-values.sh` — fails when `README.md` or the guide quote a settings value
-  that differs from `install.sh`, or a download limit that differs from the hook
-  (ADR-0005, ADR-0023).
+  that differs from `install.sh`, a download limit that differs from the hook,
+  or another off-plugin list (ADR-0005, ADR-0023, ADR-0024).
 - `tools/cleanup-cache.sh [--apply]` — owner's machine housekeeping (pip/uv,
   dotnet bin/obj, NuGet, npm caches; snap/apt with sudo). Not part of the pack;
   `~/cleanup-cache.sh` symlinks here, run by `cleanup-cache.timer` and cron.

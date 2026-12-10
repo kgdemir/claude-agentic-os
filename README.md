@@ -68,7 +68,7 @@ holding them.
 | --- | --- |
 | **Core rules** (`~/.claude/CLAUDE.md` + `guides/core/`) | loaded in every session: verification, diagnosis, background work, git hygiene, documentation policy, code quality, decision records, safety (secrets, destructive commands, migrations, dependencies), downloads on a phone hotspot or unknown network (ADR-0023) |
 | **Add-on rules** (`guides/stacks/`, `tools/`, `features/`, `plugins/`) | read only when the project needs them: .NET, EF Core, ASP.NET Core, .NET and front-end testing, Windows desktop, Python, TypeScript, React, ESLint, Vite, SQL Server, Docker, Redis, GitHub Actions, dependency updates, auth, observability, privacy, testing strategy, performance, caching, end-user guides, architecture, API design, background jobs, resilience, database migrations, i18n, accessibility, web security, releases, child processes, handing plain text to other models, ffmpeg, PDF export, realtime media, AI models, which skill or review tool fits a task, plugin-specific rules |
-| **Plugin set** | caveman, context-mode, drywall, ECC, memsearch — installed, enabled, auto-updating — plus 17 named plugins from Anthropic's official marketplace |
+| **Plugin set** | caveman, context-mode, drywall, ECC, memsearch — installed, auto-updating, ECC and seven rarely used ones left off — plus 17 named plugins from Anthropic's official marketplace |
 | **Security-audit skill** | Cloudflare's `security-audit` skill in `~/.claude/skills/`, installed with the `skills` CLI |
 | **Per-project memory** | memsearch, with a separate database per project so facts never cross repositories |
 | **Statusline** | model, effort, context remaining, session cost, burn rate, git branch with +/− counts |
@@ -243,7 +243,7 @@ only when `settings.json` does not already carry them:
 ## The plugin set
 
 With `--with-plugins` (the interactive default is yes) the installer adds six
-marketplaces, installs the plugins listed below, enables them, and sets
+marketplaces, installs the plugins listed below, enables most of them, and sets
 `autoUpdate` so later versions arrive on their own:
 
 | Plugin | Source | What it adds |
@@ -262,6 +262,15 @@ only the named ones are installed (ADR-0011); a name it no longer publishes is
 reported and skipped. Claude Code ships and updates that marketplace itself, so
 no `autoUpdate` entry is written for it. Which of these tools to use for which
 task is in `guides/tools/skills.md`.
+
+Eight plugins are installed but left off: `ecc`, `drywall`, `frontend-design`, `commit-commands`, `claude-code-setup`, `claude-md-management`, `plugin-dev`, `skill-creator`. Together they add about
+48K tokens of skill, agent and tool lists to every session, ECC alone about
+45K, and a month of usage logs showed them almost never used. The installed
+`CLAUDE.md` names them, so Claude offers `claude plugin enable <id> --scope local`
+when a task needs one; it lands in the project's `.claude/settings.local.json`
+and takes effect after `/reload-plugins` or a new session (ADR-0024). The
+list is `PLUGINS_OFF` in `install.sh`. A plugin that already has an on/off
+setting in `~/.claude/settings.json` keeps it on a re-run.
 
 It needs the `claude` CLI and `python3`. If either is missing the installer says
 what it is for and offers to install it — `python3` through your package
