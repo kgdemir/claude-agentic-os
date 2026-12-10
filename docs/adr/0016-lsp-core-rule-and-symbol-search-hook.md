@@ -126,3 +126,9 @@ it matters, and a warn-only reminder at the moment of the call fixes that withou
 
 Decision item 1 kept `lsp.md` as an add-on with its trigger row. ADR-0017 moves it to
 `guides/core/lsp.md`, imported in every session; the core rule and the hook stay as decided here.
+
+## Amendment 2026-12-11
+
+`running_servers()` reads plugin scopes from the project root
+(`CLAUDE_PROJECT_DIR`), not from the folder the search runs in, so it agrees
+with `check-lsp-servers.py` on which plugins are on (ADR-0025).

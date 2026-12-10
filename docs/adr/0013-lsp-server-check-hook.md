@@ -99,3 +99,12 @@ Introduced in commit `f26d4cd`.
   `server_states()` returns every server with the file extensions it covers and
   whether it can start. `check-symbol-search.py` (ADR-0016) loads that function,
   so both hooks use one definition of a server that can start.
+
+## Amendment 2026-12-11
+
+The hook now reads `enabledPlugins` from the project's `.claude/settings.json`
+and `.claude/settings.local.json` too, a later scope winning, so an LSP plugin
+turned on or off for one project is checked as such (Consequences: "Only the
+user's `settings.json` is read" no longer holds). Its warning carries the text
+of `guides/tools/lsp-servers.md`, so the setup rules arrive without a Read
+(ADR-0025).
