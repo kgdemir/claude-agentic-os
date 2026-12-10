@@ -56,3 +56,8 @@ Introduced in commit `9583c37`.
 A `PLUGIN_SOURCES` line may now name plugins, and then only those are
 installed. The five marketplaces above still install whole; the official
 marketplace is added with 16 named plugins (ADR-0011).
+
+## Amendment 2026-12-11
+
+Every plugin is still installed and auto-updated, but eight of them are left
+off on a fresh install and turned on per project when needed (ADR-0024).

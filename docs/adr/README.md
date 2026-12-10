@@ -28,3 +28,4 @@ renumbered; an accepted ADR is superseded, not rewritten.
 | [0021](0021-ollama-pick-live-local-model-choice.md) | ollama-pick chooses the local model from ollama.com's live list | accepted | 2026-11-25 |
 | [0022](0022-memsearch-runs-from-the-project-root.md) | memsearch runs from the project root; strays are warned about and listed, never deleted | accepted | 2026-12-04 |
 | [0023](0023-downloads-blocked-on-hotspot-networks.md) | Downloads are blocked on a hotspot or unknown network until the user says yes | accepted | 2026-12-11 |
+| [0024](0024-rarely-used-plugins-installed-off.md) | Rarely used plugins are installed but left off | accepted | 2026-12-11 |
