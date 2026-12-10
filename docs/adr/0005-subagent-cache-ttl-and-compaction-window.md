@@ -67,3 +67,10 @@ Introduced in commit `b46dbb3`.
 - In overage the TTL silently falls back to 5 minutes; the rules therefore
   default to the 5-minute limits when unsure.
 - Setting names are version-specific; a Claude Code release could rename them.
+
+## Amendment 2026-12-11
+
+`tools/check-values.sh` also checks the download limit (ADR-0023). That value,
+`SMALL_DOWNLOAD_MB`, lives once in `check-bash-command.py`, the hook that uses
+it, not in `install.sh`; the script reads it from there and fails when the
+network guide or `.claude/CLAUDE.md` quote another number.

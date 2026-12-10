@@ -27,3 +27,4 @@ renumbered; an accepted ADR is superseded, not rewritten.
 | [0020](0020-ask-llm-web-fallback-without-keys.md) | ask-llm falls back to the web pages when no API key is set | accepted | 2026-11-25 |
 | [0021](0021-ollama-pick-live-local-model-choice.md) | ollama-pick chooses the local model from ollama.com's live list | accepted | 2026-11-25 |
 | [0022](0022-memsearch-runs-from-the-project-root.md) | memsearch runs from the project root; strays are warned about and listed, never deleted | accepted | 2026-12-04 |
+| [0023](0023-downloads-blocked-on-hotspot-networks.md) | Downloads are blocked on a hotspot or unknown network until the user says yes | accepted | 2026-12-11 |

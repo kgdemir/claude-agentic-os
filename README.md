@@ -66,14 +66,14 @@ holding them.
 
 | Piece | What it does |
 | --- | --- |
-| **Core rules** (`~/.claude/CLAUDE.md` + `guides/core/`) | loaded in every session: verification, diagnosis, background work, git hygiene, documentation policy, code quality, decision records, safety (secrets, destructive commands, migrations, dependencies) |
+| **Core rules** (`~/.claude/CLAUDE.md` + `guides/core/`) | loaded in every session: verification, diagnosis, background work, git hygiene, documentation policy, code quality, decision records, safety (secrets, destructive commands, migrations, dependencies), downloads on a phone hotspot or unknown network (ADR-0023) |
 | **Add-on rules** (`guides/stacks/`, `tools/`, `features/`, `plugins/`) | read only when the project needs them: .NET, EF Core, ASP.NET Core, .NET and front-end testing, Windows desktop, Python, TypeScript, React, ESLint, Vite, SQL Server, Docker, Redis, GitHub Actions, dependency updates, auth, observability, privacy, testing strategy, performance, caching, end-user guides, architecture, API design, background jobs, resilience, database migrations, i18n, accessibility, web security, releases, child processes, handing plain text to other models, ffmpeg, PDF export, realtime media, AI models, which skill or review tool fits a task, plugin-specific rules |
 | **Plugin set** | caveman, context-mode, drywall, ECC, memsearch — installed, enabled, auto-updating — plus 17 named plugins from Anthropic's official marketplace |
 | **Security-audit skill** | Cloudflare's `security-audit` skill in `~/.claude/skills/`, installed with the `skills` CLI |
 | **Per-project memory** | memsearch, with a separate database per project so facts never cross repositories |
 | **Statusline** | model, effort, context remaining, session cost, burn rate, git branch with +/− counts |
 | **Templates** | an ADR template, a C4 architecture template and a project `CLAUDE.md` template |
-| **Hooks** (warn; one blocks near a usage limit) | remind Claude: subagent briefs without `Goal:`/`Files:`/`Done:`, shell commands that break a rule (blanket `git add`, plain force push, `reset --hard`, AI attribution, unpiped gates, secrets in the staged diff, `memsearch` run below the project root (ADR-0022)), language servers that cannot start, and text searches for a code symbol that the `LSP` tool should answer (ADR-0016); stop a new subagent near the 5-hour or weekly limit (ADR-0015); log memory, guide, skill and agent use, to find what is worth grouping or turning off (ADR-0012) |
+| **Hooks** (warn; two block: a new agent near a usage limit, a download on a hotspot) | remind Claude: subagent briefs without `Goal:`/`Files:`/`Done:`, shell commands that break a rule (blanket `git add`, plain force push, `reset --hard`, AI attribution, unpiped gates, secrets in the staged diff, `memsearch` run below the project root (ADR-0022)), language servers that cannot start, and text searches for a code symbol that the `LSP` tool should answer (ADR-0016); stop a new subagent near the 5-hour or weekly limit (ADR-0015); stop a download command on a phone hotspot or a network not listed as a main line until Claude asks and you say yes, letting under 10 MB through (ADR-0023); log memory, guide, skill and agent use, to find what is worth grouping or turning off (ADR-0012) |
 | **Launcher** (optional) | `runclaude <project>` — installs missing tooling, prepares the venv, fast-forwards a clean default branch, lists stray memsearch indexes, opens Claude |
 | **ask-llm** (with the launcher) | hands plain text work (drafts, translation, summaries) to Gemini, OpenRouter's free models, OpenAI or a local Ollama model, never code (ADR-0019); `ollama-pick` offers the most used local models that fit the GPU (ADR-0021) |
 
@@ -105,6 +105,7 @@ Non-interactive:
 | `--email` | Contact email; defaults to your GitHub address, or the `id+login@users.noreply.github.com` form when your address is private |
 | `--project-root` | Where your projects live (default `~/claude`) |
 | `--with-project-location` / `--no-project-location` | Import the add-on rule that keeps every project under `--project-root` and asks which one to load when Claude starts elsewhere (`-y`: on), or leave it out |
+| `--main-networks <a,b>` | Wi-Fi or connection names of your main lines, written to `~/.claude/main-networks.txt`; any other network then counts as unknown and downloads wait for a yes (asked only where `nmcli` exists; ADR-0023) |
 | `--with-launcher` / `--no-launcher` | Install the optional launcher, or skip the question |
 | `--with-statusline` / `--no-statusline` | Install the statusline, or skip the question |
 | `--with-plugins` / `--no-plugins` | Install the plugin set, or skip the question |
@@ -146,6 +147,8 @@ only when `settings.json` does not already carry them:
     docs-updates.md              docs change on request; baseline marker
     docs-folder.md               docs/adr/ and docs/architecture.md (C4)
     lsp.md                       code lookups through the LSP tool, not grep; missing servers
+    network-downloads.md         downloads on a hotspot or unknown network wait
+                                 for a yes; 10 MB limit
   stacks/                        read when the project uses that stack
     dotnet.md                    .NET conventions (test gate, warnings as errors,
                                  async, HttpClient, options, logging, packages)
@@ -211,10 +214,12 @@ only when `settings.json` does not already carry them:
                                  statusline-setup and forks exempt); blocks a
                                  new agent near the 5-hour or weekly limit the
                                  statusline saves; needs python3
-  check-bash-command.py          PreToolUse hook on Bash: warns (never blocks)
-                                 when a command breaks a rule; on
-                                 git commit it scans the staged diff and names
-                                 only the file and kind of a likely secret
+  check-bash-command.py          PreToolUse hook on Bash: warns when a command
+                                 breaks a rule; on git commit it scans the
+                                 staged diff and names only the file and kind
+                                 of a likely secret; blocks a download on a
+                                 hotspot or unknown network (reads nmcli);
+                                 --network, --add-network, --metered-command
   log-usage.py                   PostToolUse hook on Read|Skill|Agent|Task and
                                  UserPromptSubmit hook: appends memory, guide,
                                  skill and agent use to append-only logs
@@ -230,6 +235,8 @@ only when `settings.json` does not already carry them:
 ~/.claude/skill-backups/         earlier copies of that skill, as .tar.backup-<timestamp>
 ~/.claude/statusline.sh          statusline for this OS (only with --with-statusline)
 ~/.claude/settings.json          merged, never overwritten; backed up first
+~/.claude/main-networks.txt      main lines, one name per line (only with
+                                 --main-networks or an answer to the question)
 ```
 
 ## The plugin set
@@ -495,11 +502,11 @@ report a problem.
 | Command | What it does |
 | --- | --- |
 | `tools/check.sh` | every gate before a commit; CI (`.github/workflows/ci.yml`) runs the same script |
-| `tools/test-hooks.sh` | feeds sample events to the hooks; each warn or log case has a silent twin, and the usage reports are checked |
+| `tools/test-hooks.sh` | feeds sample events to the hooks; each warn, block or log case has a silent twin, a stub `nmcli` fakes the network, and the usage reports are checked |
 | `tools/test-ask-llm.sh` | runs `ask-llm` against a stub `llm` (chain, empty answers, `--private`, missing tools) and `ask-llm-web`'s answer wait against a fake page |
 | `tools/test-ollama-pick.sh` | runs `ollama-pick` against pages shaped like ollama.com's and stub `nvidia-smi` and `ollama` (parsing, fit, disk, install) |
 | `tools/check-guides.sh` | each add-on rule has a `*Cost:*`/`*Why:*` line, pack paths resolve, each add-on has a trigger row, YAML blocks parse, no project name from the local `tools/leak-names.local` appears |
-| `tools/check-values.sh` | settings values quoted in the docs match `install.sh` |
+| `tools/check-values.sh` | settings values quoted in the docs match `install.sh`, and the download limit quoted in the guide and `CLAUDE.md` matches the hook |
 | `tools/sync-live.sh [--dry-run]` | copies changed rules, templates and hooks into your live `~/.claude` with backups, using your install answers from the gitignored `tools/sync-live.local`; never edits `settings.json` and reports hooks still to register with `./install.sh` |
 
 ## Contributing

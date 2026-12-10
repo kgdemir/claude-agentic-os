@@ -19,6 +19,9 @@ It is an installer, so read it before you run it. In full it can:
   `~/.claude/`, backing up every file whose content it changes as
   `<name>.backup-<timestamp>`;
 - merge keys into `~/.claude/settings.json`, never overwrite the file;
+- write `~/.claude/main-networks.txt` with the main-line names you give
+  (`--main-networks` or the question asked where `nmcli` exists), backing up
+  a changed file first (ADR-0023);
 - install operating-system packages through `brew`, `sudo apt-get`, `sudo dnf`,
   `sudo zypper` or `sudo pacman`, after asking;
 - run `curl -fsSL https://claude.ai/install.sh | bash` to install Claude Code,
@@ -52,10 +55,16 @@ It is an installer, so read it before you run it. In full it can:
 reduces it to writing Markdown and the hook scripts into `~/.claude/` and
 registering the hooks in `settings.json`.
 
-The hooks never use the network, and only one ever blocks: the Agent hook
+The hooks never use the network, and only two checks ever block: the Agent hook
 stops a new subagent when the 5-hour or weekly usage limit the statusline saved
-in `~/.claude/usage/limits.json` is near (ADR-0015). Otherwise the Agent and Bash
-hooks only add a reminder. The usage-log hook appends one line per memory, guide,
+in `~/.claude/usage/limits.json` is near (ADR-0015), and the Bash hook stops a
+download command on a phone hotspot or a network not listed in
+`~/.claude/main-networks.txt` until Claude asks and you say yes (ADR-0023).
+For that it reads the local network state with `nmcli`, with a 3-second
+limit, only when the command downloads; it sends nothing. Its
+`--add-network` flag appends the network in use to `main-networks.txt`,
+and only when run by hand or after you chose to remember the network.
+Otherwise the Agent and Bash hooks only add a reminder. The usage-log hook appends one line per memory, guide,
 skill or agent use to logs under `~/.claude/usage/` and each project's memory
 folder (ADR-0012). The LSP hook reads plugin files at session start and only
 warns (ADR-0013). The symbol-search hook reads the same plugin files and, for

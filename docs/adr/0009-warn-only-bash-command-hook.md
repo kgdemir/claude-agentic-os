@@ -70,3 +70,9 @@ refactor in `install.sh` and `tools/test-hooks.sh`.
 The hook also warns when `memsearch` runs below the project root, where its
 relative `milvus.uri` makes a second index (ADR-0022). That check enforces a
 plugin guide, not a core rule, so the warning now says "breaks a rule".
+
+## Amendment 2026-12-11
+
+One check now blocks instead of warning: a download command on a phone hotspot
+or a network not in `main-networks.txt` (ADR-0023). A warning about a download
+arrives after the data is spent. Every other check stays warn-only.
