@@ -1159,7 +1159,11 @@ fi
 #                          rarely used and worth grouping or turning off
 #                          (ADR-0012)
 #   check-lsp-servers.py   SessionStart: an enabled LSP plugin whose language
-#                          server is not on PATH or cannot start (ADR-0013)
+#                          server is not on PATH or cannot start, with the
+#                          setup guide's text (ADR-0013)
+#   check-plugin-mention.py UserPromptSubmit: a prompt naming a plugin, skill,
+#                          command or agent that is installed but off, one
+#                          that is on, or asking for all tools (ADR-0025)
 #   check-symbol-search.py a grep, rg, git grep or Grep search for one code
 #                          identifier in files whose language server can
 #                          start; points to the LSP tool (ADR-0016)
@@ -1255,6 +1259,7 @@ if command -v python3 >/dev/null 2>&1; then
   install_hook log-usage.py '' 'usage log (slash commands)' UserPromptSubmit
   install_hook check-lsp-servers.py '' 'LSP server check' SessionStart
   install_hook check-symbol-search.py 'Bash|Grep' 'symbol search hook'
+  install_hook check-plugin-mention.py '' 'plugin mention hook' UserPromptSubmit
 else
   echo "!! python3 not found; skipping the hooks" >&2
 fi

@@ -5,11 +5,13 @@ is not on PATH, or cannot find the library it drives.
 An LSP plugin only names the server program (`lspServers.<name>.command`); the
 program itself is installed separately. Without it the `LSP` tool has nothing to
 ask, and every code lookup falls back to grep without anyone noticing (see
-guides/core/lsp.md).
+guides/tools/lsp-servers.md).
 
-Warn-only and silent when every server is found. Reads the user's settings.json
-for enabled plugins, and each plugin's `lspServers` from its marketplace entry,
-its `.claude-plugin/plugin.json` and its `.lsp.json`.
+Warn-only and silent when every server is found. Reads which plugins are on from
+the user's settings.json and the project's `.claude/settings.json` and
+`.claude/settings.local.json`, and each plugin's `lspServers` from its marketplace
+entry, its `.claude-plugin/plugin.json` and its `.lsp.json`. The warning carries
+the text of the setup guide, so its rules are loaded without a Read.
 """
 import json
 import os
@@ -20,7 +22,11 @@ import sys
 PLUGIN_MANIFEST = pathlib.Path(".claude-plugin") / "plugin.json"
 LSP_FILE = ".lsp.json"
 MARKETPLACE_MANIFEST = pathlib.Path(".claude-plugin") / "marketplace.json"
-GUIDE = "~/.claude/guides/core/lsp.md"
+GUIDE = "~/.claude/guides/tools/lsp-servers.md"
+GUIDE_IN_CONFIG = pathlib.Path("guides") / "tools" / "lsp-servers.md"
+# Project settings files, in the order Claude Code applies them over the user's:
+# a later file wins.
+PROJECT_SETTINGS = (pathlib.Path(".claude") / "settings.json", pathlib.Path(".claude") / "settings.local.json")
 # Servers that drive a library found next to them, and the file they load from
 # it. typescript-language-server runs TypeScript's tsserver, which TypeScript 7
 # (the native port) no longer ships, so a server installed beside TypeScript 7
@@ -32,6 +38,12 @@ def config_dir() -> pathlib.Path:
     return pathlib.Path(os.environ.get("CLAUDE_CONFIG_DIR") or pathlib.Path.home() / ".claude")
 
 
+def project_dir(event) -> str:
+    """The project root: Claude Code's CLAUDE_PROJECT_DIR, else the event's cwd."""
+    cwd = event.get("cwd") if isinstance(event, dict) else None
+    return os.environ.get("CLAUDE_PROJECT_DIR") or (cwd if isinstance(cwd, str) else "")
+
+
 def load(path: pathlib.Path):
     """JSON from path, or None when it is absent. A malformed file is reported."""
     try:
@@ -41,6 +53,19 @@ def load(path: pathlib.Path):
     except (OSError, ValueError) as exc:
         print(f"check-lsp-servers: {path}: {exc}", file=sys.stderr)
         return None
+
+
+def enabled_plugins(config: pathlib.Path, workspace: str = "") -> dict:
+    """{plugin id: on} from the user's settings, then the project's settings files;
+    a later scope wins. check-plugin-mention.py reads this too."""
+    merged = {}
+    sources = [config / "settings.json"] + [pathlib.Path(workspace) / f for f in PROJECT_SETTINGS if workspace]
+    for path in sources:
+        settings = load(path)
+        plugins = settings.get("enabledPlugins") if isinstance(settings, dict) else None
+        if isinstance(plugins, dict):
+            merged.update(plugins)
+    return merged
 
 
 def server_entries(servers, base: pathlib.Path) -> list:
@@ -94,12 +119,8 @@ def server_states(config: pathlib.Path, workspace: str = "") -> list:
     """(plugin id, command, file extensions, problem or None, readme or None) for
     each language server an enabled plugin names; problem is None when it can start.
     check-symbol-search.py reads this too."""
-    settings = load(config / "settings.json") or {}
-    enabled = settings.get("enabledPlugins", {}) if isinstance(settings, dict) else {}
-    if not isinstance(enabled, dict):
-        return []
     states = []
-    for plugin_id, on in sorted(enabled.items()):
+    for plugin_id, on in sorted(enabled_plugins(config, workspace).items()):
         if on is not True or "@" not in plugin_id:
             continue
         plugin, market = plugin_id.split("@", 1)
@@ -143,8 +164,7 @@ def main() -> int:
         event = json.load(sys.stdin)
     except ValueError:
         event = {}
-    cwd = event.get("cwd") if isinstance(event, dict) else None
-    missing = missing_servers(config_dir(), cwd if isinstance(cwd, str) else "")
+    missing = missing_servers(config_dir(), project_dir(event))
     if not missing:
         return 0
     lines = []
@@ -156,6 +176,11 @@ def main() -> int:
         "Tell the user now and offer the install (a new session picks it up); until then, say "
         f"that grep results are text matches, not resolved references ({GUIDE})."
     )
+    try:
+        rules = (config_dir() / GUIDE_IN_CONFIG).read_text(encoding="utf-8")
+        note += f"\n\nThe rules for this, from {GUIDE}:\n\n{rules}"
+    except OSError as exc:  # the pointer above still names the guide
+        print(f"check-lsp-servers: cannot load {GUIDE} ({exc})", file=sys.stderr)
     json.dump(
         {"systemMessage": " ".join(lines),
          "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": note}},

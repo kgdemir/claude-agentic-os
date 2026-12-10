@@ -241,14 +241,15 @@ def repository_has(folder: str, extensions: set) -> bool:
     return any(pathlib.PurePath(name).suffix in extensions for name in listed.stdout.split("\0") if name)
 
 
-def running_servers(workspace: str) -> dict:
-    """{extension: server command} for every enabled language server that can start."""
+def running_servers(event: dict) -> dict:
+    """{extension: server command} for every enabled language server that can
+    start; plugins on or off for the project count, as in check-lsp-servers.py."""
     sys.dont_write_bytecode = True  # no __pycache__ beside the installed hooks
     spec = importlib.util.spec_from_file_location("check_lsp_servers", LSP_HOOK)
     lsp = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(lsp)
     served = {}
-    for _, command, extensions, problem, _ in lsp.server_states(lsp.config_dir(), workspace):
+    for _, command, extensions, problem, _ in lsp.server_states(lsp.config_dir(), lsp.project_dir(event)):
         if problem is None:
             for extension in extensions:
                 served.setdefault(extension, command)
@@ -264,7 +265,7 @@ def reminder(event: object) -> str:
     if not candidates:
         return ""
     cwd = event.get("cwd") if isinstance(event.get("cwd"), str) else ""
-    served = running_servers(cwd)
+    served = running_servers(event)
     if not served:
         return ""
     for name, extensions, folders in candidates:

@@ -15,7 +15,7 @@ no details.
 
 It is an installer, so read it before you run it. In full it can:
 
-- write Markdown rules, templates, five hook scripts and a statusline into
+- write Markdown rules, templates, six hook scripts and a statusline into
   `~/.claude/`, backing up every file whose content it changes as
   `<name>.backup-<timestamp>`;
 - merge keys into `~/.claude/settings.json`, never overwrite the file;
@@ -67,7 +67,9 @@ and only when run by hand or after you chose to remember the network.
 Otherwise the Agent and Bash hooks only add a reminder. The usage-log hook appends one line per memory, guide,
 skill or agent use to logs under `~/.claude/usage/` and each project's memory
 folder (ADR-0012). The LSP hook reads plugin files at session start and only
-warns (ADR-0013). The symbol-search hook reads the same plugin files and, for
+warns (ADR-0013). The plugin-mention hook reads the same plugin files and the
+project's `.claude/` settings and skills on each prompt, and only adds a note;
+turning a plugin on is a command Claude runs after asking (ADR-0025). The symbol-search hook reads the same plugin files and, for
 a search with no file scope, runs `git ls-files` in the session's folder with a
 2-second limit; it only adds a reminder (ADR-0016). The Bash
 hook runs `git diff --cached` (and `git diff` for `git commit -a`) in the

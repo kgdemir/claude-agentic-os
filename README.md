@@ -73,7 +73,7 @@ holding them.
 | **Per-project memory** | memsearch, with a separate database per project so facts never cross repositories |
 | **Statusline** | model, effort, context remaining, session cost, burn rate, git branch with +/− counts |
 | **Templates** | an ADR template, a C4 architecture template and a project `CLAUDE.md` template |
-| **Hooks** (warn; two block: a new agent near a usage limit, a download on a hotspot) | remind Claude: subagent briefs without `Goal:`/`Files:`/`Done:`, shell commands that break a rule (blanket `git add`, plain force push, `reset --hard`, AI attribution, unpiped gates, secrets in the staged diff, `memsearch` run below the project root (ADR-0022)), language servers that cannot start, and text searches for a code symbol that the `LSP` tool should answer (ADR-0016); stop a new subagent near the 5-hour or weekly limit (ADR-0015); stop a download command on a phone hotspot or a network not listed as a main line until Claude asks and you say yes, letting under 10 MB through (ADR-0023); log memory, guide, skill and agent use, to find what is worth grouping or turning off (ADR-0012) |
+| **Hooks** (warn; two block: a new agent near a usage limit, a download on a hotspot) | remind Claude: subagent briefs without `Goal:`/`Files:`/`Done:`, shell commands that break a rule (blanket `git add`, plain force push, `reset --hard`, AI attribution, unpiped gates, secrets in the staged diff, `memsearch` run below the project root (ADR-0022)), language servers that cannot start (with the setup guide's rules), prompts that name an off plugin or its skills, agents and commands (Claude offers to turn it on; ADR-0025), and text searches for a code symbol that the `LSP` tool should answer (ADR-0016); stop a new subagent near the 5-hour or weekly limit (ADR-0015); stop a download command on a phone hotspot or a network not listed as a main line until Claude asks and you say yes, letting under 10 MB through (ADR-0023); log memory, guide, skill and agent use, to find what is worth grouping or turning off (ADR-0012) |
 | **Launcher** (optional) | `runclaude <project>` — installs missing tooling, prepares the venv, fast-forwards a clean default branch, lists stray memsearch indexes, opens Claude |
 | **ask-llm** (with the launcher) | hands plain text work (drafts, translation, summaries) to Gemini, OpenRouter's free models, OpenAI or a local Ollama model, never code (ADR-0019); `ollama-pick` offers the most used local models that fit the GPU (ADR-0021) |
 
@@ -227,7 +227,13 @@ only when `settings.json` does not already carry them:
                                  (memory/.access.log, ~/.claude/usage/*.log);
                                  --report memory|guides|plugins totals them
   check-lsp-servers.py           SessionStart hook: warns when an enabled LSP
-                                 plugin's language server is not on PATH
+                                 plugin's language server is not on PATH, and
+                                 adds the text of guides/tools/lsp-servers.md
+  check-plugin-mention.py        UserPromptSubmit hook: a prompt naming a plugin
+                                 that is off, or one of its skills, agents or
+                                 commands, gets Claude to offer turning it on;
+                                 one naming an on item or "all tools" gets
+                                 Claude to use them
   check-symbol-search.py         PreToolUse hook on Bash and Grep: warns (never
                                  blocks) when grep, rg, git grep or the Grep
                                  tool searches for one code identifier in

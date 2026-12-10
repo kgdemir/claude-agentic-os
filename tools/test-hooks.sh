@@ -9,6 +9,9 @@ python3 -I - "$PWD/.claude/hooks" <<'PY'
 import json, os, shutil, subprocess, sys, tempfile, time
 
 HOOKS = sys.argv[1]
+# Run from a Claude Code session, the project dir of that session would leak into the
+# cases; a case that needs one sets it itself.
+os.environ.pop("CLAUDE_PROJECT_DIR", None)
 HOOK_TIMEOUT_SECONDS = 10
 
 def run(hook, event):
@@ -648,6 +651,24 @@ try:
         enable(**{"b-lsp@m": False})
         expect("plugin disabled (silent)", L, start, None)
 
+        # the warning carries the setup guide's text, so its rules load without a Read
+        os.makedirs(os.path.join(config, "guides", "tools"))
+        with open(os.path.join(config, "guides", "tools", "lsp-servers.md"), "w") as fh:
+            fh.write("LSP-SETUP-RULES")
+        enable(**{"b-lsp@m": True})
+        expect("warning carries the setup guide", L, start, "LSP-SETUP-RULES")
+        # a project's local settings win over the user's, both ways (ADR-0024)
+        scoped = os.path.join(home, "scoped")
+        os.makedirs(os.path.join(scoped, ".claude"))
+        def enable_local(**plugins):
+            write(os.path.join(scoped, ".claude", "settings.local.json"), {"enabledPlugins": plugins})
+        enable_local(**{"b-lsp@m": False})
+        expect("off in the project's local settings (silent)", L, dict(start, cwd=scoped), None)
+        enable(**{"b-lsp@m": False})
+        enable_local(**{"b-lsp@m": True})
+        expect("on in the project's local settings", L, dict(start, cwd=scoped), "`fake-b-server` is not on PATH")
+        enable(**{"b-lsp@m": False})
+
         # a catalog entry may name a file, relative to the plugin, not to the config folder
         write(os.path.join(market, ".claude-plugin", "marketplace.json"),
               {"plugins": [{"name": "b-lsp", "lspServers": "./servers.json"}]})
@@ -683,6 +704,82 @@ try:
         expect("tsserver.js beside the server (silent)", L, start, None)
 finally:
     os.environ["PATH"] = old_path
+    if old_config is None:
+        os.environ.pop("CLAUDE_CONFIG_DIR", None)
+    else:
+        os.environ["CLAUDE_CONFIG_DIR"] = old_config
+
+
+# Plugin mention hook (UserPromptSubmit): a prompt naming an off plugin or its items gets
+# an offer to turn it on; one naming an on item gets told to use it; "all tools" gets both (ADR-0025)
+P = "check-plugin-mention.py"
+OFFER = "installed but off: `big@m`"
+try:
+    with tempfile.TemporaryDirectory() as home:
+        config = os.path.join(home, ".claude")
+        os.environ["CLAUDE_CONFIG_DIR"] = config
+        def touch(*parts):
+            path = os.path.join(*parts)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            open(path, "w").close()
+        roots = {pid: os.path.join(home, "cache", pid.split("@")[0]) for pid in ("big@m", "tidy@m", "mode@m")}
+        for name in ("prompt-optimizer", "learn", "own-thing", "proj-thing"):
+            touch(roots["big@m"], "skills", name, "SKILL.md")
+        touch(roots["big@m"], "agents", "code-reviewer.md")
+        touch(roots["big@m"], "commands", "plan.md")
+        touch(roots["tidy@m"], "skills", "test-driven-development", "SKILL.md")
+        touch(roots["mode@m"], "skills", "mode", "SKILL.md")
+        touch(config, "skills", "own-thing", "SKILL.md")
+        project = os.path.join(home, "project")
+        touch(project, ".claude", "skills", "proj-thing", "SKILL.md")
+        os.makedirs(os.path.join(config, "plugins"), exist_ok=True)
+        with open(os.path.join(config, "plugins", "installed_plugins.json"), "w") as fh:
+            json.dump({"plugins": {pid: [{"installPath": root}] for pid, root in roots.items()}}, fh)
+        def set_plugins(path, **plugins):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as fh:
+                json.dump({"enabledPlugins": plugins}, fh)
+        set_plugins(os.path.join(config, "settings.json"), **{"big@m": False, "tidy@m": True, "mode@m": True})
+        def ask(prompt, cwd=project):
+            return {"hook_event_name": "UserPromptSubmit", "prompt": prompt, "cwd": cwd}
+
+        expect("off skill as a slash command", P, ask("/prompt-optimizer fix this"), OFFER)
+        expect("plain request (silent)", P, ask("fix this prompt"), None)
+        expect("off plugin by name", P, ask("review using big"), OFFER)
+        expect("on plugin by name (silent)", P, ask("stop mode"), None)
+        expect("off agent as plugin:item", P, ask("run big:code-reviewer on it"), OFFER)
+        expect("on skill as plugin:item", P, ask("use tidy:test-driven-development"), "names tools that are on")
+        expect("on skill's words without the hyphens (silent)", P, ask("test driven development"), None)
+        expect("off skill as a hyphenated word", P, ask("use prompt-optimizer"), OFFER)
+        expect("hyphenated name inside a path (silent)", P, ask("edit /tmp/prompt-optimizer/x"), None)
+        expect("one-word item names in plain text (silent)", P, ask("write a plan and learn"), None)
+        expect("off command named like a built-in (silent)", P, ask("/plan"), None)
+        expect("off skill the user also has (silent)", P, ask("/own-thing"), None)
+        expect("off skill the project also has (silent)", P, ask("/proj-thing"), None)
+        expect("off skill another project has", P, ask("/proj-thing", cwd=home), OFFER)
+        expect("all tools", P, ask("review with all the tools"), "asked for all tools")
+        expect("one tool (silent)", P, ask("review with the tool"), None)
+        expect("use every skill", P, ask("use every skill that fits"), "asked for all tools")
+        for prompt in ("brief each agent with a Goal line", "update all plugins", "list every skill that is off"):
+            expect(f"all or each without a use word (silent): {prompt!r}", P, ask(prompt), None)
+        expect("on skill typed as /plugin:item, it already runs (silent)", P,
+               ask("/tidy:test-driven-development"), None)
+        NOTE = "<task-notification>\n<result>review using all tools; /prompt-optimizer</result>\n</task-notification>"
+        expect("subagent result as a prompt (silent)", P, ask(NOTE), None)
+        expect("subagent result, then the user's words", P, ask(NOTE + "\n/prompt-optimizer"), OFFER)
+        # a broken hook never gets in the way: a copy without check-lsp-servers.py beside it
+        lone = os.path.join(home, "lone")
+        os.makedirs(lone)
+        shutil.copy(os.path.join(HOOKS, P), lone)
+        broken = subprocess.run([sys.executable, "-I", os.path.join(lone, P)], input=json.dumps(ask("/prompt-optimizer")),
+                                capture_output=True, text=True, timeout=HOOK_TIMEOUT_SECONDS)
+        if broken.returncode != 0 or broken.stdout or "check-plugin-mention:" not in broken.stderr:
+            failures.append(f"broken plugin-mention hook: got {broken.returncode} {broken.stdout!r} {broken.stderr!r}")
+        set_plugins(os.path.join(project, ".claude", "settings.local.json"), **{"big@m": True})
+        expect("on in the project's local settings", P, ask("use prompt-optimizer"), "names tools that are on")
+        expect("on in the project's local settings, slash command (silent)", P, ask("/prompt-optimizer"), None)
+        expect("other project still off", P, ask("/prompt-optimizer", cwd=home), OFFER)
+finally:
     if old_config is None:
         os.environ.pop("CLAUDE_CONFIG_DIR", None)
     else:
@@ -756,11 +853,23 @@ try:
         expect("grep -T, a phrase (silent)", S, bash("grep -T 'handle click' src/App.tsx"), None)
         expect("rg -r takes a value", S, bash("rg -r other handleClick src/App.tsx"), SYMBOL)
         expect("rg -r, a phrase (silent)", S, bash("rg -r handleClick 'handle click' src/App.tsx"), None)
+        # project settings come from the project root, not the folder the search runs in
+        os.makedirs(os.path.join(repo, ".claude"))
+        local = os.path.join(repo, ".claude", "settings.local.json")
+        os.environ["CLAUDE_PROJECT_DIR"] = repo
+        write(local, {"enabledPlugins": {"s-lsp@m": False}})
+        expect("plugin off for the project, search in a subfolder (silent)", S,
+               bash("rg -t ts handleClick", cwd=os.path.join(repo, "src")), None)
+        write(local, {"enabledPlugins": {"s-lsp@m": True}})
+        expect("plugin on for the project, search in a subfolder", S,
+               bash("rg -t ts handleClick", cwd=os.path.join(repo, "src")), SYMBOL)
+        del os.environ["CLAUDE_PROJECT_DIR"]
         os.environ["PATH"] = old_path
         expect("server not on PATH (silent)", S, bash("rg -t ts handleClick"), None)
         expect("unparsable command (silent)", S, bash("grep 'handleClick"), None)
 finally:
     os.environ["PATH"] = old_path
+    os.environ.pop("CLAUDE_PROJECT_DIR", None)
     if old_config is None:
         os.environ.pop("CLAUDE_CONFIG_DIR", None)
     else:

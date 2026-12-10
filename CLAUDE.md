@@ -15,6 +15,7 @@ per-person placeholders and installs them into `~/.claude`.
   `.claude/hooks/check-bash-command.py` (ADR-0009, ADR-0023),
   `.claude/hooks/log-usage.py` (ADR-0012),
   `.claude/hooks/check-lsp-servers.py` (ADR-0013),
+  `.claude/hooks/check-plugin-mention.py` (ADR-0025),
   `.claude/hooks/check-symbol-search.py` (ADR-0016), `.claude/bin/runclaude`,
   `.claude/bin/lsp-setup` (ADR-0018), `.claude/bin/ask-llm`,
   `.claude/bin/ask-llm-web` (ADR-0019, ADR-0020), `.claude/bin/ollama-pick` (ADR-0021),
@@ -24,8 +25,8 @@ per-person placeholders and installs them into `~/.claude`.
 
 ## Commands
 - `tools/check.sh` — every gate below plus a trial install; CI runs it too.
-- `tools/test-hooks.sh` — sample events through all five hooks, plus the
-  usage reports (ADR-0009, ADR-0012, ADR-0016).
+- `tools/test-hooks.sh` — sample events through all six hooks, plus the
+  usage reports (ADR-0009, ADR-0012, ADR-0016, ADR-0025).
 - `tools/test-lsp-setup.sh` — `lsp-setup` against throwaway projects with stub
   `claude`, `npm` and `rustup` (ADR-0018).
 - `tools/test-ask-llm.sh` — `ask-llm` against a stub `llm`, and `ask-llm-web`'s
