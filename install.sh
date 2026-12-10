@@ -14,6 +14,8 @@ CALL_NAME=""
 OWNER_GITHUB=""
 OWNER_EMAIL=""
 PROJECT_ROOT=""
+MAIN_NETWORKS=""
+MAIN_NETWORKS_GIVEN=""
 WITH_PROJECT_LOCATION=""
 WITH_LAUNCHER=""
 WITH_STATUSLINE=""
@@ -33,6 +35,9 @@ usage: ./install.sh [options]
   --github <handle>      GitHub username
   --email <address>      Contact email (default: derived from GitHub)
   --project-root <path>  Where projects live (default: ~/claude)
+  --main-networks <a,b>  Wi-Fi or connection names of your main lines, where
+                         downloads need no question; "" lists none (default:
+                         keep main-networks.txt; asked when nmcli is present)
   --with-project-location
                          Load the add-on rule that keeps every project under
                          the project root (default with -y)
@@ -64,6 +69,7 @@ while [ $# -gt 0 ]; do
     --github) OWNER_GITHUB="${2:-}"; shift 2 ;;
     --email) OWNER_EMAIL="${2:-}"; shift 2 ;;
     --project-root) PROJECT_ROOT="${2:-}"; shift 2 ;;
+    --main-networks) MAIN_NETWORKS="${2:-}"; MAIN_NETWORKS_GIVEN=yes; shift 2 ;;
     --with-project-location) WITH_PROJECT_LOCATION=yes; shift ;;
     --no-project-location) WITH_PROJECT_LOCATION=no; shift ;;
     --with-launcher) WITH_LAUNCHER=yes; shift ;;
@@ -257,6 +263,19 @@ if [ "$WITH_PROJECT_LOCATION" = "yes" ]; then
   PROJECT_LOCATION_IMPORT="- Project location (all projects under one root): @~/.claude/guides/addons/project-location.md"
 fi
 
+# Main lines for the download network check (guides/core/network-downloads.md).
+# Asked only where nmcli can read the network; without a terminal and under -y
+# the file is kept as it is. Pressing Enter keeps the names already listed.
+MAIN_NETWORKS_FILE="$DEST/main-networks.txt"
+if [ -z "$MAIN_NETWORKS_GIVEN" ] && [ -z "$ASSUME_YES" ] && [ -t 0 ] && command -v nmcli >/dev/null 2>&1; then
+  LISTED=""
+  if [ -f "$MAIN_NETWORKS_FILE" ]; then
+    LISTED="$({ grep -v '^[[:space:]]*\(#\|$\)' "$MAIN_NETWORKS_FILE" || true; } | paste -sd, - | sed 's/,/, /g')"
+  fi
+  MAIN_NETWORKS="$(ask 'Wi-Fi names of your main lines (home, office), comma-separated; downloads elsewhere ask first' "$LISTED")"
+  MAIN_NETWORKS_GIVEN=yes
+fi
+
 MISSING_FIELDS=""
 [ -n "$REPLY_LANGUAGE" ] || MISSING_FIELDS="$MISSING_FIELDS language"
 [ -n "$OWNER_NAME" ] || MISSING_FIELDS="$MISSING_FIELDS name"
@@ -275,6 +294,9 @@ echo "    Called         : $CALL_NAME"
 echo "    Email          : $OWNER_EMAIL"
 echo "    Project root   : $PROJECT_ROOT"
 echo "    Location rule  : $WITH_PROJECT_LOCATION"
+if [ -n "$MAIN_NETWORKS_GIVEN" ]; then
+  echo "    Main networks  : ${MAIN_NETWORKS:-none}"
+fi
 echo
 
 # --------------------------------------------------------------------- write
@@ -351,6 +373,26 @@ fi
 
 if [ "$WITH_PROJECT_LOCATION" = "yes" ]; then
   mkdir -p "$PROJECT_ROOT"
+fi
+
+# One name per line; the hook's --add-network appends to the same file.
+if [ -n "$MAIN_NETWORKS_GIVEN" ]; then
+  RENDERED_NETWORKS="$MAIN_NETWORKS_FILE.installing-$STAMP"
+  {
+    echo "# Main lines: downloads on these networks need no question (guides/core/network-downloads.md)."
+    printf '%s\n' "$MAIN_NETWORKS" | tr ',' '\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | { grep -v '^$' || true; }
+  } > "$RENDERED_NETWORKS"
+  if [ -e "$MAIN_NETWORKS_FILE" ] && cmp -s "$RENDERED_NETWORKS" "$MAIN_NETWORKS_FILE"; then
+    rm -f "$RENDERED_NETWORKS"
+    echo "    unchanged  $MAIN_NETWORKS_FILE"
+  else
+    if [ -e "$MAIN_NETWORKS_FILE" ]; then
+      cp -p "$MAIN_NETWORKS_FILE" "$MAIN_NETWORKS_FILE.backup-$STAMP"
+      echo "    backed up  $MAIN_NETWORKS_FILE.backup-$STAMP"
+    fi
+    mv "$RENDERED_NETWORKS" "$MAIN_NETWORKS_FILE"
+    echo "    installed  $MAIN_NETWORKS_FILE"
+  fi
 fi
 
 # ------------------------------------------------------------------ launcher
@@ -1074,7 +1116,8 @@ fi
 
 # --------------------------------------------------------------------- hooks
 
-# Hooks; only check-agent-brief.py ever blocks a call, and only near a usage limit.
+# Hooks; two checks block a call: check-agent-brief.py near a usage limit, and
+# check-bash-command.py on a download over a hotspot or unknown network.
 #   check-agent-brief.py   an Agent brief without Goal:/Files:/Done: lines, so
 #                          subagents do not stall on questions while their
 #                          cache expires (ADR-0006); blocks a new agent near
@@ -1084,7 +1127,8 @@ fi
 #                          force push, reset --hard, AI attribution, a piped
 #                          gate without pipefail, secrets in the staged diff
 #                          (ADR-0009), memsearch below the project root
-#                          (ADR-0022)
+#                          (ADR-0022); blocks a download on a phone hotspot
+#                          or a network not in main-networks.txt (ADR-0023)
 #   log-usage.py           PostToolUse on Read|Skill|Agent|Task and
 #                          UserPromptSubmit: appends memory, guide, skill and
 #                          agent use to append-only logs, to find what is

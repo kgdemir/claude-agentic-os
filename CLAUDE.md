@@ -12,7 +12,7 @@ per-person placeholders and installs them into `~/.claude`.
   on demand (ADR-0007). One topic per file; a tool or feature never hides inside
   a stack or core guide. `.claude/templates/*.md`,
   `.claude/hooks/check-agent-brief.py` (ADR-0006),
-  `.claude/hooks/check-bash-command.py` (ADR-0009),
+  `.claude/hooks/check-bash-command.py` (ADR-0009, ADR-0023),
   `.claude/hooks/log-usage.py` (ADR-0012),
   `.claude/hooks/check-lsp-servers.py` (ADR-0013),
   `.claude/hooks/check-symbol-search.py` (ADR-0016), `.claude/bin/runclaude`,
@@ -38,7 +38,8 @@ per-person placeholders and installs them into `~/.claude`.
 - `tools/sync-live.sh [--dry-run]` — copy changed pack files into the live
   `~/.claude`, answers from the gitignored `tools/sync-live.local` (ADR-0010).
 - `tools/check-values.sh` — fails when `README.md` or the guide quote a settings value
-  that differs from `install.sh` (ADR-0005).
+  that differs from `install.sh`, or a download limit that differs from the hook
+  (ADR-0005, ADR-0023).
 - `tools/cleanup-cache.sh [--apply]` — owner's machine housekeeping (pip/uv,
   dotnet bin/obj, NuGet, npm caches; snap/apt with sudo). Not part of the pack;
   `~/cleanup-cache.sh` symlinks here, run by `cleanup-cache.timer` and cron.
@@ -52,7 +53,8 @@ per-person placeholders and installs them into `~/.claude`.
 - Every warn or log case added to a hook gets a silent twin in `tools/test-hooks.sh`.
 - Installer changes stay idempotent and never overwrite the person's settings (ADR-0002).
 - A new placeholder needs a matching `sed` expression in `install_file()` (ADR-0001).
-- No magic numbers/strings — values shared with docs live once in `install.sh`.
+- No magic numbers/strings — values shared with docs live once in `install.sh`,
+  or in the hook that uses them (ADR-0005).
 
 ## Conventions
 - Rules are project-agnostic and carry their cost, or a `*Why:*` line when preventive (`CONTRIBUTING.md`, ADR-0008).

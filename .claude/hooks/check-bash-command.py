@@ -15,12 +15,25 @@ Checks (each names its rule: § is guides/core/agent-working-rules.md):
 - memsearch folder (guides/plugins/memsearch.md): `memsearch` run in a
   subfolder of the project whose root holds the index; the relative
   `milvus.uri` makes a new, empty index in the folder it runs from.
+- download network (guides/core/network-downloads.md): a command that
+  downloads (image pull, package install, clone, file fetch) while the
+  network is a phone hotspot, or one not in main-networks.txt when that list
+  is set. This check BLOCKS the command, because a warning arrives after the
+  data is spent. It goes through with `DOWNLOAD_MB=<n>` under
+  SMALL_DOWNLOAD_MB, or with `DOWNLOAD_APPROVED=1` after the user said yes.
 
-Warn-only: the command always runs. Any unexpected input is let through
-silently, so the hook can never break a session.
+The other checks are warn-only: the command always runs. Any unexpected
+input is let through silently, so the hook can never break a session.
+
+`check-bash-command.py --network` prints the network verdict, for a download
+the hook cannot see. `--add-network` appends the networks in use to
+main-networks.txt, once the user chose to remember them as main lines.
+`--metered-command` prints how to mark the Wi-Fi in use as metered on this OS
+(Linux, macOS, Windows, WSL), for the user to approve.
 """
 import json
 import os
+import platform
 import re
 import shlex
 import subprocess
@@ -61,6 +74,60 @@ MEMSEARCH_INDEX = os.path.join(".memsearch", "milvus.db")
 MEMSEARCH_NO_INDEX = {"config", "skills", "summarize", "transcript", "--help", "--version"}
 MEMSEARCH_LAUNCHERS = {"uvx", "timeout", "nice", "nohup"}
 CD_OPTIONS = {"-L", "-P", "-e", "-@", "--"}
+
+# Download network check. Under SMALL_DOWNLOAD_MB a download needs no question.
+SMALL_DOWNLOAD_MB = 10
+DOWNLOAD_APPROVED = "DOWNLOAD_APPROVED=1"
+DOWNLOAD_SIZE = re.compile(r"^DOWNLOAD_MB=(\d+(?:\.\d+)?)$")
+NETWORK_TIMEOUT_SECONDS = 3
+MAIN_NETWORKS_FILE = "main-networks.txt"
+NETWORK_FLAG = "--network"
+ADD_NETWORK_FLAG = "--add-network"
+METERED_COMMAND_FLAG = "--metered-command"
+# platform.system() names for Windows, also under Cygwin, MSYS and MinGW shells.
+WINDOWS_SYSTEMS = ("Windows", "CYGWIN", "MSYS", "MINGW")
+# nmcli device types that carry internet traffic; bridges, loopback, VPNs and
+# container veths are left out.
+UPLINK_TYPES = {"wifi", "ethernet", "gsm", "cdma", "bt"}
+MOBILE_TYPES = {"gsm": "mobile broadband modem", "cdma": "mobile broadband modem", "bt": "Bluetooth tethering"}
+TETHER_DRIVERS = {"rndis_host": "USB tethering (Android)", "ipheth": "USB tethering (iPhone)"}
+# Wi-Fi names of phones and mobile routers, matched without case: an iPhone
+# hotspot may be named just `Iphone`. Short words must stand alone, so
+# `motorway` or `revivo` do not match.
+HOTSPOT_NAME = re.compile(
+    r"iphone|ipad|android|galaxy|redmi|xiaomi|huawei|pixel|oneplus|realme|mifi|jetpack|superbox"
+    r"|ki[sş]iye ait|ki[sş]inin"
+    r"|(?<![a-z0-9])(?:poco|oppo|vivo|moto|4(?:\.5)?g|5g|lte)(?![a-z])",
+    re.IGNORECASE,
+)
+# Commands that download, as the command word and the words after it (options
+# skipped). A tuple with only the command word matches every call.
+DOWNLOADS = {
+    ("docker", "pull"), ("docker", "run"), ("docker", "create"), ("docker", "build"),
+    ("docker", "compose", "up"), ("docker", "compose", "pull"), ("docker", "compose", "build"),
+    ("docker-compose", "up"), ("docker-compose", "pull"), ("docker-compose", "build"),
+    ("podman", "pull"), ("podman", "run"), ("podman", "build"),
+    ("uv", "sync"), ("uv", "add"), ("uv", "pip", "install"), ("uv", "tool", "install"),
+    ("uv", "python", "install"), ("uvx",), ("pip", "install"), ("pip3", "install"), ("pipx", "install"),
+    ("poetry", "install"), ("poetry", "add"), ("conda", "install"), ("conda", "create"),
+    ("mamba", "install"), ("mamba", "create"),
+    ("npm", "install"), ("npm", "i"), ("npm", "ci"), ("npm", "update"), ("pnpm", "install"),
+    ("pnpm", "i"), ("pnpm", "add"), ("yarn", "install"), ("yarn", "add"), ("bun", "install"),
+    ("bun", "i"), ("bun", "add"), ("playwright", "install"), ("npx", "playwright", "install"),
+    ("apt", "install"), ("apt", "upgrade"), ("apt", "full-upgrade"), ("apt-get", "install"),
+    ("apt-get", "upgrade"), ("apt-get", "dist-upgrade"), ("dnf", "install"), ("dnf", "upgrade"),
+    ("snap", "install"), ("snap", "refresh"), ("flatpak", "install"), ("brew", "install"), ("brew", "upgrade"),
+    ("git", "clone"), ("git", "lfs", "pull"), ("git", "lfs", "fetch"), ("wget",),
+    ("ollama", "pull"), ("ollama", "run"), ("huggingface-cli", "download"), ("hf", "download"),
+    ("dotnet", "restore"), ("dotnet", "tool", "install"), ("dotnet", "workload", "install"),
+    ("cargo", "install"), ("cargo", "fetch"), ("go", "install"), ("go", "mod", "download"),
+    ("rustup", "update"), ("rustup", "toolchain", "install"),
+}
+DOWNLOAD_WORDS_MAX = max(len(pattern) for pattern in DOWNLOADS)
+PYTHON_NAMES = re.compile(r"^python(\d+(\.\d+)?)?$")
+FETCHERS = {"curl", "wget"}
+SHELLS = {"sh", "bash", "zsh"}
+CURL_OUTPUT_OPTIONS = {"--output", "--remote-name", "--remote-name-all", "--output-dir"}
 
 # A gate is recognised only as the command a pipe stage runs, never as an
 # argument (`grep x tools/check.sh | head` runs grep, not the gate).
@@ -481,30 +548,265 @@ def memsearch_folder(command: str, cwd: str) -> list:
     return []
 
 
-def warnings(event: object) -> list:
-    if not isinstance(event, dict) or event.get("tool_name") != "Bash":
+def command_names(words: list) -> list:
+    """The command word's base name and the words after it that are not
+    options; `python -m pip` reads as `pip`."""
+    words = strip_prefix(words)
+    if len(words) > 1 and PYTHON_NAMES.match(words[0].rsplit("/", 1)[-1]) and words[1] == "-m":
+        words = words[2:]
+    if not words:
         return []
+    return [words[0].rsplit("/", 1)[-1]] + [w for w in words[1:] if not w.startswith("-")]
+
+
+def curl_saves(words: list) -> bool:
+    """curl writing to a file: -o/-O (also in a bundle such as -fsSLO), a long
+    output option, or a `>` redirect that is not stderr or /dev/null."""
+    for i, word in enumerate(words):
+        if word in CURL_OUTPUT_OPTIONS or word.startswith("--output="):
+            return True
+        if re.fullmatch(r"-[A-Za-z]+", word) and ("o" in word or "O" in word):
+            return True
+        if word in {">", ">>"} and words[i - 1] != "2" and words[i + 1:i + 2] != ["/dev/null"]:
+            return True
+    return False
+
+
+def download(stage: list, next_stage: list) -> str:
+    """The download one simple command makes, named for the message; "" if none."""
+    git = git_words(stage)
+    names = ["git", git[0]] + [w for w in git[1] if not w.startswith("-")] if git else command_names(stage)
+    for size in range(min(len(names), DOWNLOAD_WORDS_MAX), 0, -1):
+        if tuple(names[:size]) in DOWNLOADS:
+            return " ".join(names[:size])
+    if names[:1] == ["curl"] and curl_saves(strip_prefix(stage)):
+        return "curl to a file"
+    shell = command_names(next_stage)[:1]
+    if names[:1] and names[0] in FETCHERS and shell and shell[0] in SHELLS:
+        return f"{names[0]} piped into {shell[0]}"
+    return ""
+
+
+def downloads(code: str, cwd: str):
+    """(the downloads the command line makes, every word in it)."""
+    parsed = pipelines(code, cwd)
+    lines = [p for p, _ in parsed] if parsed is not None else [[tokens(s)] for s in SEGMENT_SPLIT.split(code)]
+    found = [download(stage, pipeline[i + 1] if i + 1 < len(pipeline) else [])
+             for pipeline in lines for i, stage in enumerate(pipeline)]
+    return [what for what in found if what], [w for pipeline in lines for stage in pipeline for w in stage]
+
+
+class NetworkError(Exception):
+    """nmcli could not tell which network is in use."""
+
+
+def nmcli(*args: str) -> str:
+    try:
+        out = subprocess.run(["nmcli", *args], capture_output=True, text=True, check=False,
+                             timeout=NETWORK_TIMEOUT_SECONDS, env={**os.environ, "LC_ALL": "C"})
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise NetworkError(f"nmcli did not run: {exc}") from exc
+    if out.returncode != 0:
+        raise NetworkError(f"`nmcli {' '.join(args)}` failed: {out.stderr.strip()}")
+    return out.stdout
+
+
+def terse_fields(line: str) -> list:
+    """Split a line of `nmcli -t` output, which escapes `:` and `\\` with `\\`."""
+    fields, field, chars = [], "", iter(line)
+    for char in chars:
+        if char == "\\":
+            field += next(chars, "")
+        elif char == ":":
+            fields.append(field)
+            field = ""
+        else:
+            field += char
+    return fields + [field]
+
+
+def main_networks_path() -> str:
+    folder = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+    return os.path.join(folder, MAIN_NETWORKS_FILE)
+
+
+def main_networks() -> set:
+    """The person's main lines, one Wi-Fi or connection name per line."""
+    try:
+        with open(main_networks_path(), encoding="utf-8") as fh:
+            lines = [line.strip() for line in fh]
+    except FileNotFoundError:
+        return set()
+    return {line for line in lines if line and not line.startswith("#")}
+
+
+def uplinks() -> list:
+    """(device, type, connection name, network name) of each connected line
+    that carries internet traffic; the network name of a Wi-Fi is its SSID."""
+    devices = [terse_fields(line) for line in nmcli("-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device").splitlines()]
+    lines = [(dev, kind, conn.strip()) for dev, kind, state, conn in (d for d in devices if len(d) == 4)
+             if state.startswith("connected") and kind in UPLINK_TYPES]
+    ssids = {}
+    if any(kind == "wifi" for _, kind, _ in lines):
+        wifi = nmcli("-t", "-f", "ACTIVE,DEVICE,SSID", "device", "wifi", "list", "--rescan", "no")
+        ssids = {f[1]: f[2].strip() for f in map(terse_fields, wifi.splitlines()) if len(f) == 3 and f[0] == "yes"}
+    return [(dev, kind, conn, ssids.get(dev) or conn) for dev, kind, conn in lines]
+
+
+def add_network() -> int:
+    """Remember the networks in use as main lines: append their names to
+    main-networks.txt. Run only after the user chose to."""
+    try:
+        names = list(dict.fromkeys(name for _, _, _, name in uplinks()))
+    except NetworkError as exc:
+        print(f"no network added: {exc}", file=sys.stderr)
+        return 1
+    if not names:
+        print("no network added: no connected network found", file=sys.stderr)
+        return 1
+    known = main_networks()
+    new = [name for name in names if name not in known]
+    path = main_networks_path()
+    if new:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a+b") as fh:  # appends always go to the end, after the seek
+            fh.seek(0)
+            text = fh.read()
+            gap = b"\n" if text and not text.endswith(b"\n") else b""
+            fh.write(gap + "".join(f"{name}\n" for name in new).encode("utf-8"))
+    for name in names:
+        print(f"{'added to' if name in new else 'already in'} {path}: {name}")
+    return 0
+
+
+def metered_command(name: str) -> str:
+    """The command or setting that marks the network `name` as metered on this
+    OS. WSL reports Linux, with "microsoft" in its kernel release; its Wi-Fi
+    belongs to Windows."""
+    system, release = platform.system(), platform.release().lower()
+    if system == "Darwin":
+        return f"System Settings > Wi-Fi > Details next to `{name}` > Low Data Mode (macOS has no command for it)"
+    if system.startswith(WINDOWS_SYSTEMS) or system == "Linux" and "microsoft" in release:
+        return f'`netsh wlan set profileparameter name="{name}" cost=Fixed` in an administrator Windows terminal'
+    if system == "Linux":
+        return f"`nmcli connection modify {shlex.quote(name)} connection.metered yes` (applies from the next connect)"
+    return f"the network settings of {system or 'this system'}; no command is known for it"
+
+
+def print_metered_commands() -> int:
+    """Print how to mark each Wi-Fi in use as metered on this OS; with a
+    placeholder name when nmcli cannot list them."""
+    try:
+        names = [conn for _, kind, conn, _ in uplinks() if kind == "wifi"]
+    except NetworkError as exc:
+        print(f"network not read ({exc}); put the Wi-Fi name in place of <network name>", file=sys.stderr)
+        names = []
+    for name in names or ["<network name>"]:
+        print(metered_command(name))
+    return 0
+
+
+def network():
+    """(verdict, detail). Verdicts: `hotspot` (a sign of a phone or mobile
+    line), `unknown` (main lines are listed but none is in use, or nmcli cannot
+    tell), `main`, and `open` (no main lines listed and no hotspot sign)."""
+    main = main_networks()
+    try:
+        signs, names, on_main = [], [], False
+        for dev, kind, conn, name in uplinks():
+            names.append(f"{kind} `{name}`")
+            if kind in MOBILE_TYPES:
+                signs.append(f"`{name}` is a {MOBILE_TYPES[kind]}")
+                continue
+            shown = nmcli("-g", "GENERAL.METERED,GENERAL.DRIVER", "device", "show", dev).splitlines()
+            metered, driver = (shown + ["", ""])[:2]
+            if metered.startswith("yes"):
+                signs.append(f"`{name}` is metered ({metered})")
+            if driver in TETHER_DRIVERS:
+                signs.append(f"`{name}` is {TETHER_DRIVERS[driver]}")
+            if name in main or conn in main:
+                on_main = True
+            elif kind == "wifi" and HOTSPOT_NAME.search(name):
+                sign = f"Wi-Fi `{name}` has a phone or mobile-router name"
+                if not metered.startswith("yes"):
+                    sign += (f" but is not marked metered; offer to mark it, and only on the user's yes "
+                             f"use {metered_command(conn)}")
+                signs.append(sign)
+    except NetworkError as exc:
+        return ("unknown" if main else "open"), str(exc)
+    in_use = ", ".join(names) or "no connected network"
+    if signs:
+        return "hotspot", "; ".join(signs)
+    if not main:
+        return "open", f"{in_use}; no main lines listed in {MAIN_NETWORKS_FILE}"
+    if on_main:
+        return "main", in_use
+    return "unknown", f"{in_use}, not listed in {MAIN_NETWORKS_FILE}"
+
+
+def download_block(code: str, cwd: str) -> str:
+    """Why a download must wait for the user; "" when it may run."""
+    found, words = downloads(code, cwd)
+    if not found or DOWNLOAD_APPROVED in words:
+        return ""
+    sizes = [float(m.group(1)) for m in map(DOWNLOAD_SIZE.match, words) if m]
+    if sizes and max(sizes) < SMALL_DOWNLOAD_MB:
+        return ""
+    verdict, detail = network()
+    if verdict in {"main", "open"}:
+        return ""
+    where = "a phone hotspot or mobile line" if verdict == "hotspot" else "not a known main line"
+    remember = "" if verdict == "hotspot" else (
+        f" When the network can be read, also offer \"yes, and remember this network as a main line\"; on that "
+        f"answer, run `python3 {shlex.quote(os.path.realpath(__file__))} {ADD_NETWORK_FLAG}` first.")
+    return (f"{', '.join(f'`{what}`' for what in found)} downloads data, and the network is {where}: {detail}. "
+            f"Blocked before any data was used (guides/core/network-downloads.md). Estimate the whole download. "
+            f"Under {SMALL_DOWNLOAD_MB} MB: run it again with `DOWNLOAD_MB=<estimate>` in front of the command. "
+            f"{SMALL_DOWNLOAD_MB} MB or more, or not known: ask the user through AskUserQuestion, naming what, "
+            f"the rough size, why, and a way without the download; on yes, run it again with "
+            f"`{DOWNLOAD_APPROVED}` in front.{remember}")
+
+
+def checks(event: object):
+    """(reason to block, warnings) for a Bash call; ("", []) for any other."""
+    if not isinstance(event, dict) or event.get("tool_name") != "Bash":
+        return "", []
     tool_input = event.get("tool_input")
     command = tool_input.get("command") if isinstance(tool_input, dict) else None
     if not isinstance(command, str):
-        return []
+        return "", []
     cwd = event.get("cwd")
     cwd = cwd if isinstance(cwd, str) else ""
     code, bodies = split_heredocs(command)
     code = ansi_c_quotes(LINE_CONTINUATION.sub(" ", code))
-    return (git_safety(code) + attribution(command, code, bodies, cwd) + gate_pipe(code)
-            + staged_secrets(code, cwd) + memsearch_folder(code, cwd))
+    block = download_block(code, cwd)
+    if block:
+        return block, []
+    return "", (git_safety(code) + attribution(command, code, bodies, cwd) + gate_pipe(code)
+                + staged_secrets(code, cwd) + memsearch_folder(code, cwd))
 
 
 def main() -> int:
+    if sys.argv[1:] == [NETWORK_FLAG]:
+        verdict, detail = network()
+        print(f"{verdict}: {detail}")
+        return 0
+    if sys.argv[1:] == [ADD_NETWORK_FLAG]:
+        return add_network()
+    if sys.argv[1:] == [METERED_COMMAND_FLAG]:
+        return print_metered_commands()
     try:
         event = json.load(sys.stdin)
     except ValueError:
         return 0
     try:
-        found = warnings(event)
+        block, found = checks(event)
     except Exception as exc:  # a broken check must never block or break a session
         print(f"check-bash-command: check failed, command let through: {exc!r}", file=sys.stderr)
+        return 0
+    if block:
+        json.dump({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                          "permissionDecisionReason": block}}, sys.stdout)
         return 0
     if not found:
         return 0

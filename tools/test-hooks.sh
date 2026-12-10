@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 python3 -I - "$PWD/.claude/hooks" <<'PY'
-import json, os, subprocess, sys, tempfile, time
+import json, os, shutil, subprocess, sys, tempfile, time
 
 HOOKS = sys.argv[1]
 HOOK_TIMEOUT_SECONDS = 10
@@ -36,6 +36,26 @@ def expect(name, hook, event, must_contain):
         failures.append(f"{name}: expected {wanted}, got {got!r}")
 
 B = "check-bash-command.py"
+# Every case runs with a stub nmcli on PATH and an empty config folder, so none
+# reads the real network or the real main-networks.txt. The default network is
+# one plain wired line with no main lines listed, so downloads go through.
+NET_STUB, NET_CONFIG = tempfile.mkdtemp(), tempfile.mkdtemp()
+with open(os.path.join(NET_STUB, "nmcli"), "w") as fh:
+    fh.write('#!/bin/sh\n'
+             'if [ -n "$FAKE_NM_FAIL" ]; then echo "nmcli broke" >&2; exit 8; fi\n'
+             'case "$*" in\n'
+             '  *"wifi list"*) printf "%s\\n" "$FAKE_NM_WIFI" ;;\n'
+             '  *"device show"*) printf "%s\\n" "$FAKE_NM_SHOW" ;;\n'
+             '  *) printf "%s\\n" "$FAKE_NM_DEVICES" ;;\n'
+             'esac\n')
+os.chmod(os.path.join(NET_STUB, "nmcli"), 0o755)
+os.environ["PATH"] = NET_STUB + os.pathsep + os.environ["PATH"]
+os.environ["CLAUDE_CONFIG_DIR"] = NET_CONFIG
+def net(devices="eth0:ethernet:connected:Wired connection 1", wifi="", show="no\ne1000e", fail=""):
+    os.environ.update(FAKE_NM_DEVICES=devices, FAKE_NM_WIFI=wifi, FAKE_NM_SHOW=show, FAKE_NM_FAIL=fail)
+def on_wifi(ssid, show="no\nmt7921e"):
+    net(devices=f"wlp4s0:wifi:connected:{ssid}", wifi=f"no:wlp4s0:Neighbour\nyes:wlp4s0:{ssid}", show=show)
+net()
 # git safety
 expect("add -A", B, bash("git add -A"), "stage named paths")
 expect("add .", B, bash("cd x && git add ."), "stage named paths")
@@ -214,6 +234,138 @@ finally:
             os.environ.pop(key, None)
         else:
             os.environ[key] = value
+
+# download network: blocked on a hotspot or an unlisted network, never on a main line
+DL = "docker pull open-webui/open-webui"
+DENY = "DENY `docker pull` downloads data"
+MAIN_FILE = os.path.join(NET_CONFIG, "main-networks.txt")
+net()
+expect("download on a plain wired line, no main lines (silent)", B, bash(DL), None)
+for ssid in ("Iphone", "iPhone", "IPHONE (2)", "Jane's iPhone", "Jane adlı kişiye ait ", "Jane's Galaxy S21",
+             "AndroidAP_1234", "Superbox_4.5G_AB12", "Home_5G"):
+    on_wifi(ssid)
+    expect(f"hotspot named {ssid!r}", B, bash(DL), DENY)
+for ssid in ("CafeNet", "motorway-guest", "Revivo Office"):
+    on_wifi(ssid)
+    expect(f"Wi-Fi {ssid!r}, no main lines (silent)", B, bash(DL), None)
+on_wifi("CafeNet", show="yes (guessed)\nmt7921e")
+expect("metered Wi-Fi", B, bash(DL), "is metered (yes (guessed))")
+net(show="yes\ne1000e")
+expect("metered wired line", B, bash(DL), "is metered (yes)")
+net(devices="usb0:ethernet:connected:Wired connection 2", show="no\nrndis_host")
+expect("USB tethering", B, bash(DL), "USB tethering (Android)")
+net(devices="cdc-wdm0:gsm:connected:Operator")
+expect("mobile modem", B, bash(DL), "mobile broadband modem")
+net(devices="lo:loopback:connected (externally):lo\ndocker0:bridge:connected (externally):docker0")
+expect("only loopback and bridges, no main lines (silent)", B, bash(DL), None)
+net(fail="1")
+expect("nmcli fails, no main lines (silent)", B, bash(DL), None)
+with open(MAIN_FILE, "w") as fh:
+    fh.write("# main lines\nHomeNet\nHome_5G\nWired connection 1\n")
+try:
+    on_wifi("HomeNet")
+    expect("main Wi-Fi (silent)", B, bash(DL), None)
+    on_wifi("Home_5G")
+    expect("main Wi-Fi with a 5G name (silent)", B, bash(DL), None)
+    net()
+    expect("main wired connection (silent)", B, bash(DL), None)
+    on_wifi("CafeNet")
+    expect("Wi-Fi not in the main list", B, bash(DL), "not listed in main-networks.txt")
+    net(devices="eth0:ethernet:connected:Office LAN")
+    expect("wired line not in the main list", B, bash(DL), "not listed in main-networks.txt")
+    net(fail="1")
+    expect("nmcli fails, main lines listed", B, bash(DL), "nmcli broke")
+    on_wifi("HomeNet", show="yes\nmt7921e")
+    expect("main Wi-Fi turned metered", B, bash(DL), "is metered")
+finally:
+    os.remove(MAIN_FILE)
+def cli(flag):
+    out = subprocess.run([sys.executable, "-I", os.path.join(HOOKS, B), flag], capture_output=True, text=True)
+    return out.returncode, out.stdout + out.stderr
+REMEMBER = "remember this network as a main line"
+with open(MAIN_FILE, "w") as fh:
+    fh.write("HomeNet")  # no newline at the end
+try:
+    on_wifi("CafeNet")
+    expect("unknown network: remembering is offered", B, bash(DL), REMEMBER)
+    on_wifi("iPhone")
+    if REMEMBER in run(B, bash(DL)):
+        failures.append("hotspot: remembering must not be offered")
+    on_wifi("CafeNet")
+    code, out = cli("--add-network")
+    with open(MAIN_FILE) as fh:
+        saved = fh.read()
+    if code != 0 or "added to" not in out or saved != "HomeNet\nCafeNet\n":
+        failures.append(f"--add-network: got {code} {out!r}, file {saved!r}")
+    code, out = cli("--add-network")
+    with open(MAIN_FILE) as fh:
+        saved_again = fh.read()
+    if code != 0 or "already in" not in out or saved_again != saved:
+        failures.append(f"--add-network twice: got {code} {out!r}, file {saved_again!r}")
+    expect("remembered network (silent)", B, bash(DL), None)
+    net(fail="1")
+    code, out = cli("--add-network")
+    if code != 1 or "nmcli broke" not in out:
+        failures.append(f"--add-network, nmcli fails: got {code} {out!r}")
+finally:
+    os.remove(MAIN_FILE)
+on_wifi("iPhone")
+expect("small download, estimate given (silent)", B, bash("DOWNLOAD_MB=3 " + DL), None)
+expect("small download after cd (silent)", B, bash("cd app && DOWNLOAD_MB=0.5 npm ci"), None)
+expect("estimate at the limit", B, bash("DOWNLOAD_MB=10 " + DL), DENY)
+expect("big estimate", B, bash("DOWNLOAD_MB=800 " + DL), DENY)
+expect("approved (silent)", B, bash("DOWNLOAD_APPROVED=1 " + DL), None)
+expect("approval named in an echo is still a word (silent)", B, bash("echo DOWNLOAD_APPROVED=1; " + DL), None)
+for command, what in (("npm install", "npm install"), ("cd app && npm ci", "npm ci"),
+                      ("python3 -m pip install requests", "pip install"),
+                      ("sudo apt-get install -y ffmpeg", "apt-get install"),
+                      ("git clone https://example.com/x.git", "git clone"), ("git -C repo lfs pull", "git lfs pull"),
+                      ("docker compose up -d", "docker compose up"), ("uvx ruff check", "uvx"),
+                      ("uv sync --frozen", "uv sync"), ("ollama pull llama3", "ollama pull"),
+                      ("wget https://example.com/f.iso", "wget"),
+                      ("curl -fsSLO https://example.com/f.tar.gz", "curl to a file"),
+                      ("curl -L https://example.com/f -o f", "curl to a file"),
+                      ("curl -L https://example.com/f > f", "curl to a file"),
+                      ("curl -fsSL https://example.com/install.sh | sh", "curl piped into sh")):
+    expect(f"download {command!r} on a hotspot", B, bash(command), f"DENY `{what}`")
+for command in ("npm test", "uv run pytest", "pip list", "docker ps", "docker compose ps", "git pull",
+                "curl -s https://example.com/api | jq .", "curl -s https://example.com 2>/dev/null",
+                "ls -la", "grep -rn 'docker pull' docs", "echo 'npm install'"):
+    expect(f"no download in {command!r} on a hotspot (silent)", B, bash(command), None)
+MARK = "nmcli connection modify iPhone connection.metered yes"
+expect("hotspot by name only: marking it metered is offered", B, bash(DL), MARK)
+on_wifi("iPhone", show="yes\nmt7921e")
+if MARK in run(B, bash(DL)):
+    failures.append("hotspot already metered: marking it must not be offered")
+code, out = cli("--metered-command")
+if code != 0 or MARK not in out:
+    failures.append(f"--metered-command on Linux: got {code} {out!r}")
+net(fail="1")
+code, out = cli("--metered-command")
+if code != 0 or "<network name>" not in out:
+    failures.append(f"--metered-command, nmcli fails: got {code} {out!r}")
+import importlib.util
+from unittest import mock
+spec = importlib.util.spec_from_file_location("check_bash_command", os.path.join(HOOKS, B))
+hook = importlib.util.module_from_spec(spec)
+sys.dont_write_bytecode = True  # importing the hook must not leave __pycache__ in the pack
+spec.loader.exec_module(hook)
+for system, release, wanted in (("Darwin", "23.4.0", "Low Data Mode"),
+                                ("Windows", "10", 'netsh wlan set profileparameter name="Cafe" cost=Fixed'),
+                                ("MINGW64_NT-10.0", "3.4", "netsh wlan set profileparameter"),
+                                ("Linux", "5.15.153.1-microsoft-standard-WSL2", "netsh wlan set profileparameter"),
+                                ("Linux", "6.8.0-45-generic", "nmcli connection modify Cafe connection.metered yes"),
+                                ("FreeBSD", "14.1", "no command is known")):
+    with mock.patch.object(hook.platform, "system", return_value=system), \
+         mock.patch.object(hook.platform, "release", return_value=release):
+        got = hook.metered_command("Cafe")
+    if wanted not in got:
+        failures.append(f"metered command on {system} {release}: got {got!r}")
+on_wifi("iPhone")
+code, verdict = cli("--network")
+if code != 0 or not verdict.startswith("hotspot: Wi-Fi `iPhone` has a phone or mobile-router name"):
+    failures.append(f"--network on a hotspot: got {verdict!r}")
+net()
 
 # robustness: never break a session
 expect("other tool", B, {"tool_name": "Read", "tool_input": {"file_path": "x"}}, None)
@@ -614,6 +766,8 @@ finally:
     else:
         os.environ["CLAUDE_CONFIG_DIR"] = old_config
 
+shutil.rmtree(NET_STUB)
+shutil.rmtree(NET_CONFIG)
 
 if failures:
     print("\n".join(failures))

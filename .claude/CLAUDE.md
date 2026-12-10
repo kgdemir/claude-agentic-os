@@ -28,6 +28,7 @@ Detailed rules live in `~/.claude/guides/`. These apply to every project.
 - Doc updates only on request, baseline marker, when to rebuild the PDF: @~/.claude/guides/core/docs-updates.md
 - `docs/adr/` + `docs/user-guides/` (ADR template `~/.claude/templates/adr-template.md`): @~/.claude/guides/core/docs-folder.md
 - Code lookups (definitions, references, callers) through the `LSP` tool, not grep: @~/.claude/guides/core/lsp.md
+- Downloads on a hotspot or unknown network wait for a yes (10 MB limit): @~/.claude/guides/core/network-downloads.md
 {{PROJECT_LOCATION_IMPORT}}
 
 ## Add-on rules (read when they apply)
