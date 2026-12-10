@@ -7,7 +7,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 step() { echo "== $*"; }
 
 step "shell syntax"
-for script in install.sh tools/*.sh .claude/statusline-*.sh .claude/bin/runclaude; do
+for script in install.sh tools/*.sh .claude/statusline.sh .claude/bin/runclaude; do
   bash -n "$script"
 done
 

@@ -945,8 +945,7 @@ fi
 
 if [ "$WITH_STATUSLINE" = "yes" ]; then
   case "$OS_KIND" in
-    macos) STATUSLINE_SRC="$SRC_DIR/.claude/statusline-macos.sh" ;;
-    linux) STATUSLINE_SRC="$SRC_DIR/.claude/statusline-linux.sh" ;;
+    macos|linux) STATUSLINE_SRC="$SRC_DIR/.claude/statusline.sh" ;;
     *) STATUSLINE_SRC="" ;;
   esac
 
@@ -959,7 +958,7 @@ if [ "$WITH_STATUSLINE" = "yes" ]; then
     fi
     cp -p "$STATUSLINE_SRC" "$DEST/statusline.sh"
     chmod +x "$DEST/statusline.sh"
-    echo "    installed  $DEST/statusline.sh  ($(basename "$STATUSLINE_SRC"))"
+    echo "    installed  $DEST/statusline.sh"
 
     MISSING_DEPS=""; MISSING_CCUSAGE=""
     statusline_dep_report

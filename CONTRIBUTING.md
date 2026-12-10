@@ -30,7 +30,7 @@ Repository-specific rules go in that repository's own `CLAUDE.md`.
 .claude/guides/addons/     personal preferences the installer asks about
 .claude/templates/*.md     ADR and project CLAUDE.md starting points
 .claude/bin/runclaude      optional launcher
-.claude/statusline-*.sh    one build per operating system
+.claude/statusline.sh      one build for Linux and macOS
 install.sh                 detection, substitution, plugins, statusline, auth
 ```
 
@@ -55,7 +55,7 @@ needs a matching `sed` expression in `install_file()`.
 ```sh
 tools/check.sh                          # every gate, as CI runs them
 bash -n install.sh                      # syntax
-shellcheck install.sh .claude/bin/runclaude .claude/statusline-*.sh   # if available
+shellcheck install.sh .claude/bin/runclaude .claude/statusline.sh   # if available
 
 # a full dry run that touches nothing real
 CLAUDE_HOME=/tmp/claude-test ./install.sh \
@@ -79,7 +79,7 @@ Then confirm:
 
 ## Shell portability
 
-Both statusline builds, the launcher, `install.sh` and the `tools/` scripts run
+The statusline, the launcher, `install.sh` and the `tools/` scripts run
 on macOS (bash 3.2, BSD userland, system `python3`) and Linux (bash 5, GNU
 coreutils). CI runs the gates on both, with the stock macOS `bash` and
 `python3` first on PATH:

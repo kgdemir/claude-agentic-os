@@ -349,10 +349,9 @@ which case the exact command is printed for you to run yourself:
 ## The statusline
 
 Shows directory, git branch with +added/−deleted counts, model, effort, context
-remaining, session cost and burn rate. The installer picks the build for your
-system — `statusline-linux.sh` (GNU date, coreutils timeout) or
-`statusline-macos.sh` (bash 3.2, BSD date, perl alarm) — copies it to
-`~/.claude/statusline.sh`, and registers it in `~/.claude/settings.json`,
+remaining, session cost and burn rate. One build, `statusline.sh`, runs on Linux and macOS
+(bash 3.2, GNU or BSD date, coreutils timeout or perl alarm); the installer copies
+it to `~/.claude/statusline.sh`, and registers it in `~/.claude/settings.json`,
 keeping every other setting already in that file.
 
 Its tools are all optional, and it degrades rather than failing:
