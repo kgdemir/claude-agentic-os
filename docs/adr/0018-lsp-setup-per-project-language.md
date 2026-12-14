@@ -96,3 +96,10 @@ checked.
 - `gopls@latest` is not pinned; a broken gopls release reaches a new install.
 - If the official marketplace renames a plugin, the helper's install fails and says so; the
   table needs updating.
+
+## Amendment 2026-12-14
+
+csharp-ls 0.29.0 and later ship only a .NET 11 build, so a .NET 10 SDK cannot install them.
+Below SDK 11, or when `dotnet --version` cannot be read, the helper pins
+`CSHARP_LS_NET10_VERSION` (0.28.0); on SDK 11 or later it installs the latest. On Windows the
+installer does not run the helper (ADR-0026). Implemented in commit `749749a`.
