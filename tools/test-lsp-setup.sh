@@ -252,6 +252,18 @@ with tempfile.TemporaryDirectory() as tmp:
     check("bad declines: no crash",
           code == 0 and "Traceback" not in out and "treated as empty" in out, out)
 
+# csharp-ls 0.29.0 and later build only for .NET 11: an older SDK gets the pinned
+# .NET 10 build, SDK 11 the latest. The stub dotnet reports FAKE_SDK.
+for sdk, wanted, unwanted in (("10.0.301", "csharp-ls --version 0.28.0", None),
+                              ("11.0.100", "tool install --global csharp-ls", "csharp-ls --version")):
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        env, home = make_env(root)
+        stub(root / "stubs", "dotnet", "print(os.environ['FAKE_SDK'])\n")
+        code, out = run(dict(env, FAKE_SDK=sdk), "ensure", "--lang", "csharp", "--answer", "yes")
+        ran = log(root)
+        check(f"csharp-ls on SDK {sdk}", wanted in ran and (unwanted is None or unwanted not in ran), ran)
+
 if failures:
     print("\n".join(f"!! {f}" for f in failures), file=sys.stderr)
     sys.exit(1)

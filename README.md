@@ -290,7 +290,9 @@ An LSP plugin only names its language server; the program is installed on its
 own. The same offer covers both: `typescript-language-server` for
 `typescript-lsp`, and `csharp-ls` for `csharp-lsp` (`dotnet tool install --global
 csharp-ls`, needs the .NET SDK; it lands in `~/.dotnet/tools`, which must be on
-`PATH`). Without its server the `LSP` tool cannot start, and the
+`PATH`). csharp-ls 0.29.0 and later build only for .NET 11, so below SDK 11 the
+installer pins the last .NET 10 build: `dotnet tool install --global csharp-ls --version 0.28.0`.
+Without its server the `LSP` tool cannot start, and the
 `check-lsp-servers.py` hook says so at session start (ADR-0013).
 
 The TypeScript server drives TypeScript's `tsserver`, which TypeScript 7 (the
@@ -521,7 +523,7 @@ report a problem.
 | `tools/test-ask-llm.sh` | runs `ask-llm` against a stub `llm` (chain, empty answers, `--private`, missing tools) and `ask-llm-web`'s answer wait against a fake page |
 | `tools/test-ollama-pick.sh` | runs `ollama-pick` against pages shaped like ollama.com's and stub `nvidia-smi` and `ollama` (parsing, fit, disk, install) |
 | `tools/check-guides.sh` | each add-on rule has a `*Cost:*`/`*Why:*` line, pack paths resolve, each add-on has a trigger row, YAML blocks parse, no project name from the local `tools/leak-names.local` appears |
-| `tools/check-values.sh` | settings values quoted in the docs match `install.sh`, and the download limit quoted in the guide and `CLAUDE.md` matches the hook |
+| `tools/check-values.sh` | settings values quoted in the docs match `install.sh`, the download limit quoted in the guide and `CLAUDE.md` matches the hook, and the pinned csharp-ls version quoted here and in the LSP guide matches `lsp-setup` |
 | `tools/sync-live.sh [--dry-run]` | copies changed rules, templates and hooks into your live `~/.claude` with backups, using your install answers from the gitignored `tools/sync-live.local`; never edits `settings.json` and reports hooks still to register with `./install.sh` |
 
 ## Contributing

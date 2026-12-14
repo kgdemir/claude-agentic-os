@@ -50,6 +50,11 @@ TS_SERVER_MAJOR = "6"
 TS_TYPESCRIPT_MAJOR = "6"
 TS_TSSERVER_REL = pathlib.Path("node_modules") / "typescript" / "lib" / "tsserver.js"
 PYRIGHT_MAJOR = "1"
+# csharp-ls 0.29.0 and later ship only a .NET 11 build (tools/net11.0), which a .NET 10
+# SDK refuses: "Settings file 'DotnetToolSettings.xml' was not found in the package".
+# Below SDK 11, or when the SDK version cannot be read, the last .NET 10 build is pinned.
+CSHARP_LS_NET11_SDK_MAJOR = 11
+CSHARP_LS_NET10_VERSION = "0.28.0"
 # Seconds a server may take to print its version before it counts as not working.
 VERSION_TIMEOUT = 30
 
@@ -218,12 +223,25 @@ def link_command(lang):
     return ["ln", "-sfn", str(target), str(LOCAL_BIN / spec["server"])]
 
 
+def dotnet_sdk_major():
+    """The major version of the .NET SDK `dotnet` resolves here; 0 when it cannot be read."""
+    try:
+        done = subprocess.run(["dotnet", "--version"], capture_output=True, text=True,
+                              timeout=VERSION_TIMEOUT, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return 0
+    major = done.stdout.strip().split(".", 1)[0]
+    return int(major) if done.returncode == 0 and major.isdigit() else 0
+
+
 def server_commands(lang):
     """The commands that install the server, as argument lists."""
     spec = LANGS[lang]
     if "folder" in spec:
         return [["npm", "install", "--prefix", str(spec["folder"]), *spec["packages"]],
                 link_command(lang)]
+    if lang == "csharp" and dotnet_sdk_major() < CSHARP_LS_NET11_SDK_MAJOR:
+        return [spec["install"] + ["--version", CSHARP_LS_NET10_VERSION]]
     return [spec["install"]]
 
 
