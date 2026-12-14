@@ -25,8 +25,8 @@ per-person placeholders and installs them into `~/.claude`.
 
 ## Commands
 - `tools/check.sh` — every gate below plus a trial install; CI runs it too.
-- `tools/test-install.sh` — `install.sh -y` in throwaway homes: the guide the
-  plain-text row names, with and without `ask-llm` (ADR-0026).
+- `tools/test-install.sh` — `install.sh -y` in throwaway homes, on Linux and as
+  Git Bash with stub `uname`, `cygpath` and `python3` (ADR-0026).
 - `tools/test-hooks.sh` — sample events through all six hooks, plus the
   usage reports (ADR-0009, ADR-0012, ADR-0016, ADR-0025).
 - `tools/test-lsp-setup.sh` — `lsp-setup` against throwaway projects with stub

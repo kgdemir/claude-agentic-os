@@ -23,7 +23,8 @@ cd claude-agentic-os
 ./install.sh
 ```
 
-**Works on:** macOS · Ubuntu / Debian · Fedora / RHEL · openSUSE · Arch · WSL2
+**Works on:** macOS · Ubuntu / Debian · Fedora / RHEL · openSUSE · Arch · WSL2 ·
+Windows with Git Bash in part ([what was tested](#windows-git-bash-and-no-admin-installs))
 **Needs:** `bash`, `git`. Everything else is offered and installed for you.
 
 ---
@@ -41,6 +42,7 @@ cd claude-agentic-os
 - [The statusline](#the-statusline)
 - [The optional launcher](#the-optional-launcher)
 - [Handing text work to other models](#handing-text-work-to-other-models)
+- [Windows (Git Bash) and no-admin installs](#windows-git-bash-and-no-admin-installs)
 - [Adapting the rules](#adapting-the-rules)
 - [Uninstalling and rolling back](#uninstalling-and-rolling-back)
 - [Security](#security)
@@ -105,7 +107,7 @@ Non-interactive:
 | `--email` | Contact email; defaults to your GitHub address, or the `id+login@users.noreply.github.com` form when your address is private |
 | `--project-root` | Where your projects live (default `~/claude`) |
 | `--with-project-location` / `--no-project-location` | Import the add-on rule that keeps every project under `--project-root` and asks which one to load when Claude starts elsewhere (`-y`: on), or leave it out |
-| `--main-networks <a,b>` | Wi-Fi or connection names of your main lines, written to `~/.claude/main-networks.txt`; any other network then counts as unknown and downloads wait for a yes (asked only where `nmcli` exists; ADR-0023) |
+| `--main-networks <a,b>` | Wi-Fi or connection names of your main lines, written to `~/.claude/main-networks.txt`; any other network then counts as unknown and downloads wait for a yes (asked only where `nmcli` exists, and on Windows; ADR-0023) |
 | `--with-other-models` / `--no-other-models` | Let Claude hand plain text work to Gemini, OpenRouter, OpenAI or a local model through `ask-llm`, which comes with the launcher (`-y`: the earlier choice, else on), or keep it inside Claude ([below](#handing-text-work-to-other-models)) |
 | `--with-launcher` / `--no-launcher` | Install the optional launcher, or skip the question |
 | `--with-statusline` / `--no-statusline` | Install the statusline, or skip the question |
@@ -372,7 +374,9 @@ Shows directory, git branch with +added/−deleted counts, model, effort, contex
 remaining, session cost and burn rate. One build, `statusline.sh`, runs on Linux and macOS
 (bash 3.2, GNU or BSD date, coreutils timeout or perl alarm); the installer copies
 it to `~/.claude/statusline.sh`, and registers it in `~/.claude/settings.json`,
-keeping every other setting already in that file.
+keeping every other setting already in that file. On Windows it is registered as
+`bash "C:/.../statusline.sh"`; see [Windows](#windows-git-bash-and-no-admin-installs)
+for what was tested there.
 
 Its tools are all optional, and it degrades rather than failing:
 
@@ -486,6 +490,96 @@ ask-llm --web chatgpt "Reword this politely: ..."   # the ChatGPT or Gemini web 
   against both sites' terms and can get an account banned, and the pages change
   without notice, so once a key is set Claude uses `--web` only when you ask.
 
+## Windows (Git Bash) and no-admin installs
+
+The pack was set up once by hand on a corporate Windows 11 PC with no admin
+rights, under Git Bash, where `python` and `python3` were both Python 3.13. At
+that time `install.sh` did none of the Windows parts, so files, hooks and settings
+were copied and merged by hand. Only the points below were tested there.
+
+**Works as it is**
+
+- The rules, guides and templates, once the placeholders are filled in.
+- All six hooks, registered as `python "C:/Users/<user>/.claude/hooks/<name>.py"`
+  and fed sample events through a pipe: each exited 0, and the warning hooks
+  printed valid JSON.
+- `statusline.sh` under Git Bash, fed sample JSON: exit 0, with user, folder,
+  branch, model, cost and cost per hour. It was not registered there; the PC kept
+  its own statusline.
+- The base settings `effortLevel`, `subagentPromptCacheTtl`, `env` and
+  `attribution`.
+- `claude plugin marketplace add` and `claude plugin install` for every plugin
+  chosen.
+- Per-user installs with no admin rights: `dotnet tool install -g` (into
+  `~/.dotnet/tools`), `pip install --user`, `npm install --prefix`,
+  `uv tool install`, and the user `PATH` set from PowerShell with
+  `[Environment]::SetEnvironmentVariable('Path', <old user path> + ';' + <folder>, 'User')`.
+- Already on that PC: `jq`, `claude`, `uv`, the .NET 10 SDK (10.0.401), `node`
+  and `python`.
+
+**Works with a manual step**
+
+- Hook commands need an absolute path.
+- `typescript-language-server` gets no `~/.local/bin` link on Windows. Install it
+  with `npm install --prefix ~/.local/share/ts-lsp typescript-language-server@6
+  typescript@6` and add `%USERPROFILE%\.local\share\ts-lsp\node_modules\.bin`
+  to the user `PATH`. It reported version 6.1.0.
+- `csharp-ls` 0.24.0 works there (`dotnet tool install -g csharp-ls --version
+  0.24.0`). 0.29.0 and 0.30.0 fail: they build only for .NET 11. 0.25 to 0.28
+  were not tried on Windows; the version the installer pins elsewhere, 0.28.0,
+  was tested on Linux only.
+- The memsearch plugin also needs `python -m pip install --user memsearch`.
+- The github plugin needs a GitHub token in `GITHUB_PERSONAL_ACCESS_TOKEN`;
+  without one its MCP server fails with "Authorization header is badly
+  formatted". `gh` was not installed there.
+- After installing plugins or language servers, start a new session or type
+  `/reload-plugins`.
+- drywall warned that its `package.json` sets `overrides`, so the packages it
+  lists were not installed.
+- ECC's GateGuard blocked the first PowerShell command.
+
+**Did not work**
+
+- The download guard: the hook read the network only with `nmcli`, which
+  Windows does not have, so it always said "open".
+
+**Not tried there**
+
+`runclaude`, `lsp-setup`, `ollama-pick`, `ask-llm`, `ask-llm-web`, the
+`security-audit` skill, the project-location add-on, the git identity setup and
+the main-networks list.
+
+**Changed since, never run on Windows**
+
+These came out of that install (ADR-0026). Each was checked on Linux only, so
+treat it as untested on Windows.
+
+- `install.sh` treats Git Bash (`MINGW*`, `MSYS*`) as Windows: it writes
+  `C:/` paths for `~/.claude` and the projects folder, runs its own Python as
+  `python` (`python3` there is often the Microsoft Store alias), registers the
+  hooks as `python -X utf8 "C:/.../hooks/<name>.py"` and the statusline as
+  `bash "C:/.../statusline.sh"`, and skips the launcher, `ask-llm` and
+  `lsp-setup` with a note pointing here. A hook set up by hand for the same
+  script is replaced, not registered twice. Checked by `tools/test-install.sh`
+  with a fake `uname`, `cygpath` and Store-alias `python3`.
+- `-X utf8` in the hook commands, and `PYTHONUTF8=1` for the installer's own
+  Python: before 3.15, Python on Windows reads piped input and files in the
+  ANSI code page (cp1254 on Turkish Windows). In a simulation with that code
+  page, a prompt holding `Ş` or `Ğ` made the hooks skip their checks without a
+  word.
+- The download guard reads the Wi-Fi in use and the cost of its profile with
+  `netsh wlan show interfaces` and `netsh wlan show profiles name=<SSID>`,
+  started by its full path in `System32`, with no PowerShell or `cmd` in
+  between. A `Fixed` or `Variable` cost counts as metered; phone names and
+  `main-networks.txt` work as on Linux, and the installer asks for main lines
+  on Windows too. Only Wi-Fi is read: a wired line or USB tethering counts as
+  "open", and so does a stopped Wi-Fi service (`wlansvc`). Any other netsh
+  failure, such as missing location access on newer Windows 11 builds, counts
+  as "unknown" once main lines are listed. The cost label is read only from
+  English output; when the profile lookup fails, the phone-name check still
+  runs. Tested with a stub `netsh`.
+- `ask-llm` on Windows stays untested; the installer leaves it out there.
+
 ## Adapting the rules
 
 The guides are ordinary Markdown, meant to be edited. Three things to know before
@@ -528,7 +622,7 @@ report a problem.
 | Command | What it does |
 | --- | --- |
 | `tools/check.sh` | every gate before a commit; CI (`.github/workflows/ci.yml`) runs the same script |
-| `tools/test-install.sh` | runs `install.sh -y` in throwaway homes and checks the plain-text row, with and without `ask-llm` (ADR-0026) |
+| `tools/test-install.sh` | runs `install.sh -y` in throwaway homes, on Linux and as Git Bash with stub `uname`, `cygpath` and a Store-alias `python3`: paths, hook commands, the plain-text row (ADR-0026) |
 | `tools/test-hooks.sh` | feeds sample events to the hooks; each warn, block or log case has a silent twin, a stub `nmcli` and a stub `netsh` fake the network, and the usage reports are checked |
 | `tools/test-ask-llm.sh` | runs `ask-llm` against a stub `llm` (chain, empty answers, `--private`, missing tools) and `ask-llm-web`'s answer wait against a fake page |
 | `tools/test-ollama-pick.sh` | runs `ollama-pick` against pages shaped like ollama.com's and stub `nvidia-smi` and `ollama` (parsing, fit, disk, install) |

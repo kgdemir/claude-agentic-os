@@ -38,7 +38,8 @@ usage: ./install.sh [options]
   --project-root <path>  Where projects live (default: ~/claude)
   --main-networks <a,b>  Wi-Fi or connection names of your main lines, where
                          downloads need no question; "" lists none (default:
-                         keep main-networks.txt; asked when nmcli is present)
+                         keep main-networks.txt; asked when nmcli is present
+                         and on Windows)
   --with-project-location
                          Load the add-on rule that keeps every project under
                          the project root (default with -y)
@@ -110,8 +111,24 @@ case "$(uname -s)" in
     fi
     grep -qi microsoft /proc/version 2>/dev/null && OS_NAME="$OS_NAME (WSL)"
     ;;
+  MINGW*|MSYS*) OS_NAME="Windows (Git Bash)"; OS_KIND="windows" ;;
   *) OS_NAME="$(uname -s)"; OS_KIND="other" ;;
 esac
+
+# Git Bash runs Windows programs: Claude Code and the Python of a Windows install
+# read C:/ paths, not /c/ ones, and that Python reads files in the ANSI code page
+# unless UTF-8 mode is on; settings.json is UTF-8 (ADR-0026). The hooks get the
+# same mode through -X utf8 in their command, as they run outside this script.
+# A python.org install gives python.exe there; python3 is the Microsoft Store
+# alias, which only prints a hint and exits 9009.
+PYTHON="python3"
+HOOK_PYTHON="python3"
+if [ "$OS_KIND" = "windows" ]; then
+  DEST="$(cygpath -m "$DEST")"
+  export PYTHONUTF8=1
+  PYTHON="python"
+  HOOK_PYTHON="python -X utf8"
+fi
 
 PKG_MANAGER="none"
 for CANDIDATE in brew apt-get dnf zypper pacman; do
@@ -154,8 +171,8 @@ echo "==> Target:  $DEST"
 GH_LOGIN=""; GH_NAME=""; GH_EMAIL=""; GH_ID=""
 if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
   GH_JSON="$(gh api user 2>/dev/null || true)"
-  if [ -n "$GH_JSON" ] && command -v python3 >/dev/null 2>&1; then
-    eval "$(printf '%s' "$GH_JSON" | python3 -c '
+  if [ -n "$GH_JSON" ] && command -v "$PYTHON" >/dev/null 2>&1; then
+    eval "$(printf '%s' "$GH_JSON" | "$PYTHON" -c '
 import json, sys, shlex
 d = json.load(sys.stdin)
 for key, field in (("GH_LOGIN", "login"), ("GH_NAME", "name"), ("GH_EMAIL", "email"), ("GH_ID", "id")):
@@ -254,6 +271,9 @@ fi
 
 [ -n "$PROJECT_ROOT" ] || PROJECT_ROOT="$(ask 'Where your projects live' "$HOME/claude")"
 PROJECT_ROOT="${PROJECT_ROOT%/}"
+if [ "$OS_KIND" = "windows" ]; then
+  PROJECT_ROOT="$(cygpath -m "$PROJECT_ROOT")"
+fi
 
 # The project-location rule is an add-on: some people keep projects anywhere.
 # -y keeps it on, which is how earlier versions of the pack behaved.
@@ -320,10 +340,11 @@ if [ "$WITH_OTHER_MODELS" = "no" ]; then
 fi
 
 # Main lines for the download network check (guides/core/network-downloads.md).
-# Asked only where nmcli can read the network; without a terminal and under -y
+# Asked only where nmcli or, on Windows, netsh can read it; without a terminal and under -y
 # the file is kept as it is. Pressing Enter keeps the names already listed.
 MAIN_NETWORKS_FILE="$DEST/main-networks.txt"
-if [ -z "$MAIN_NETWORKS_GIVEN" ] && [ -z "$ASSUME_YES" ] && [ -t 0 ] && command -v nmcli >/dev/null 2>&1; then
+if [ -z "$MAIN_NETWORKS_GIVEN" ] && [ -z "$ASSUME_YES" ] && [ -t 0 ] \
+   && { command -v nmcli >/dev/null 2>&1 || [ "$OS_KIND" = "windows" ]; }; then
   LISTED=""
   if [ -f "$MAIN_NETWORKS_FILE" ]; then
     LISTED="$({ grep -v '^[[:space:]]*\(#\|$\)' "$MAIN_NETWORKS_FILE" || true; } | paste -sd, - | sed 's/,/, /g')"
@@ -609,10 +630,10 @@ offer_install() { # offer_install <tool> <why> <how> [package]
 
 INSTALLED_PLUGIN_IDS=""
 if [ "$WITH_PLUGINS" = "yes" ]; then
-  if ! offer_install python3 \
+  if ! offer_install "$PYTHON" \
        "The plugin step reads the marketplace catalogs (JSON) with it, and merges settings.json instead of overwriting it." \
        "$(pkg_install_cmd python3)"; then
-    echo "!! Skipping plugins: no python3." >&2
+    echo "!! Skipping plugins: no $PYTHON." >&2
     WITH_PLUGINS=no
   elif ! offer_install claude \
        "It is what adds a marketplace and installs a plugin." \
@@ -643,7 +664,7 @@ PLUGIN_SOURCE_LIST
   # Resolve each source to the local marketplace name Claude gave it, then list
   # the plugins that marketplace publishes, or only the named ones when the line
   # names any. Output is "<plugin>@<marketplace>".
-  PLUGIN_IDS="$(PLUGIN_SOURCES="$PLUGIN_SOURCES" CLAUDE_DEST="$DEST" python3 <<'PY'
+  PLUGIN_IDS="$(PLUGIN_SOURCES="$PLUGIN_SOURCES" CLAUDE_DEST="$DEST" "$PYTHON" <<'PY'
 import json, os, pathlib, sys
 
 dest = pathlib.Path(os.environ["CLAUDE_DEST"])
@@ -698,7 +719,7 @@ PY
 
   # The on/off settings the person already has, read before `claude plugin
   # install` writes its own: the settings merge below keeps them (ADR-0002).
-  PRESET_PLUGINS="$(python3 - "$DEST/settings.json" <<'PY'
+  PRESET_PLUGINS="$("$PYTHON" - "$DEST/settings.json" <<'PY'
 import json, sys
 try:
     with open(sys.argv[1]) as fh:
@@ -720,6 +741,16 @@ PY
   done <<PLUGIN_ID_LIST
 $PLUGIN_IDS
 PLUGIN_ID_LIST
+
+  # Plugins that need one more step before they work (seen on a Windows install).
+  if printf '%s' "$INSTALLED_PLUGIN_IDS" | grep -q '^github@' && [ -z "${GITHUB_PERSONAL_ACCESS_TOKEN:-}" ]; then
+    echo "    github: its MCP server sends GITHUB_PERSONAL_ACCESS_TOKEN, which this shell does not set;"
+    echo "            without a GitHub token there it fails with \"Authorization header is badly formatted\"."
+  fi
+  if [ "$OS_KIND" = "windows" ] && printf '%s' "$INSTALLED_PLUGIN_IDS" | grep -q '^memsearch@' \
+     && ! command -v memsearch >/dev/null 2>&1; then
+    echo "    memsearch: also run: python -m pip install --user memsearch"
+  fi
 
   # ECC ships hooks that stop and question edits mid-flow. They are useful on a
   # shared codebase and tiring on your own, so the ids are asked for rather than
@@ -755,7 +786,7 @@ PLUGIN_ID_LIST
   PLUGIN_IDS="$INSTALLED_PLUGIN_IDS" PLUGIN_SOURCES="$PLUGIN_SOURCES" \
   PLUGINS_OFF="$PLUGINS_OFF" PRESET_PLUGINS="$PRESET_PLUGINS" \
   ECC_DISABLED_HOOKS="$ECC_DISABLED_HOOKS" CLAUDE_DEST="$DEST" \
-  python3 - "$SETTINGS" <<'PY'
+  "$PYTHON" - "$SETTINGS" <<'PY'
 import json, os, pathlib, sys
 
 path = sys.argv[1]
@@ -831,9 +862,15 @@ PY
       [ -d "$PROJECT" ] && LSP_ARGS+=(--detect "${PROJECT%/}")
     done
   fi
-  # The helper reads plugin state from CLAUDE_CONFIG_DIR, so point it at $DEST.
-  CLAUDE_CONFIG_DIR="$DEST" python3 -I "$LSP_SETUP" "${LSP_ARGS[@]}" \
-    || echo "!! Some LSP servers are missing; code lookups there fall back to grep." >&2
+  if [ "$OS_KIND" = "windows" ]; then
+    # lsp-setup links servers into ~/.local/bin and has not been run on Windows.
+    echo "!! LSP servers are not set up on $OS_NAME; install them by hand as README.md," >&2
+    echo "   \"Windows (Git Bash) and no-admin installs\", says. Until then code lookups fall back to grep." >&2
+  else
+    # The helper reads plugin state from CLAUDE_CONFIG_DIR, so point it at $DEST.
+    CLAUDE_CONFIG_DIR="$DEST" python3 -I "$LSP_SETUP" "${LSP_ARGS[@]}" \
+      || echo "!! Some LSP servers are missing; code lookups there fall back to grep." >&2
+  fi
 fi
 
 # ---------------------------------------------------------------------- ask-llm
@@ -1010,9 +1047,12 @@ fi
 
 if [ "$WITH_STATUSLINE" = "yes" ]; then
   case "$OS_KIND" in
-    macos|linux) STATUSLINE_SRC="$SRC_DIR/.claude/statusline.sh" ;;
+    macos|linux|windows) STATUSLINE_SRC="$SRC_DIR/.claude/statusline.sh" ;;
     *) STATUSLINE_SRC="" ;;
   esac
+  # Windows runs the command with its own path rules, so bash is named (ADR-0026).
+  STATUSLINE_CMD="$DEST/statusline.sh"
+  [ "$OS_KIND" = "windows" ] && STATUSLINE_CMD="bash \"$DEST/statusline.sh\""
 
   if [ -z "$STATUSLINE_SRC" ]; then
     echo "!! No statusline build for $OS_NAME; skipping." >&2
@@ -1074,12 +1114,12 @@ if [ "$WITH_STATUSLINE" = "yes" ]; then
 
     # Register it in settings.json, keeping whatever else is in there.
     SETTINGS="$DEST/settings.json"
-    if command -v python3 >/dev/null 2>&1; then
+    if command -v "$PYTHON" >/dev/null 2>&1; then
       if [ -e "$SETTINGS" ] && [ ! -e "$SETTINGS.backup-$STAMP" ]; then
         cp -p "$SETTINGS" "$SETTINGS.backup-$STAMP"
         echo "    backed up  $SETTINGS.backup-$STAMP"
       fi
-      STATUSLINE_CMD="$DEST/statusline.sh" python3 - "$SETTINGS" <<'PY'
+      STATUSLINE_CMD="$STATUSLINE_CMD" "$PYTHON" - "$SETTINGS" <<'PY'
 import json, os, sys
 path = sys.argv[1]
 try:
@@ -1099,8 +1139,8 @@ with open(path, "w") as fh:
 print(f"    registered statusLine in {path}")
 PY
     else
-      echo "!! python3 not found; add this to $SETTINGS by hand:" >&2
-      echo '   "statusLine": { "type": "command", "command": "'"$DEST/statusline.sh"'" }' >&2
+      echo "!! $PYTHON not found; add this to $SETTINGS by hand:" >&2
+      echo '   "statusLine": { "type": "command", "command": "'"${STATUSLINE_CMD//\"/\\\"}"'" }' >&2
     fi
   fi
 fi
@@ -1124,14 +1164,14 @@ fi
 # them there too. tools/check-values.sh fails when they drift.
 SUBAGENT_CACHE_TTL="1h"
 AUTO_COMPACT_WINDOW="250000"
-if command -v python3 >/dev/null 2>&1; then
+if command -v "$PYTHON" >/dev/null 2>&1; then
   SETTINGS="$DEST/settings.json"
   if [ -e "$SETTINGS" ] && [ ! -e "$SETTINGS.backup-$STAMP" ]; then
     cp -p "$SETTINGS" "$SETTINGS.backup-$STAMP"
     echo "    backed up  $SETTINGS.backup-$STAMP"
   fi
   SUBAGENT_CACHE_TTL="$SUBAGENT_CACHE_TTL" AUTO_COMPACT_WINDOW="$AUTO_COMPACT_WINDOW" \
-    python3 - "$SETTINGS" <<'PY'
+    "$PYTHON" - "$SETTINGS" <<'PY'
 import json, os, sys
 
 path = sys.argv[1]
@@ -1226,12 +1266,16 @@ install_hook() { # install_hook <script name> <matcher> <label> [event, default 
 
   HOOK_PATH="$HOOK_PATH" HOOK_STATE="$DEST/hooks/${name%.py}.registered" \
     HOOK_MATCHER="$matcher" HOOK_LABEL="$label" HOOK_EVENT="$event" \
-    python3 - "$SETTINGS" <<'PY'
+    HOOK_PYTHON="$HOOK_PYTHON" OS_KIND="$OS_KIND" "$PYTHON" - "$SETTINGS" <<'PY'
 import json, os, shlex, sys
 
 path = sys.argv[1]
 script = os.environ["HOOK_PATH"]
-command = "python3 " + shlex.quote(script)
+# Windows: the form tested there, a C:/ path in double quotes (ADR-0026).
+if os.environ["OS_KIND"] == "windows":
+    command = f'{os.environ["HOOK_PYTHON"]} "{script}"'
+else:
+    command = os.environ["HOOK_PYTHON"] + " " + shlex.quote(script)
 state = os.environ["HOOK_STATE"]
 try:
     with open(state) as fh:
@@ -1262,8 +1306,18 @@ if not isinstance(pre, list):
           file=sys.stderr)
     raise SystemExit(0)
 
+def runs_script(command):
+    """A command whose last word is this script: one set up by hand, such as
+    `python "C:/.../hooks/<name>.py"` on Windows, is replaced, not doubled."""
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        return False
+    return len(words) > 1 and words[-1] == script
+
 def is_ours(hook):
-    return isinstance(hook, dict) and hook.get("command") in ours
+    command = hook.get("command") if isinstance(hook, dict) else None
+    return isinstance(command, str) and (command in ours or runs_script(command))
 
 wanted = {"matcher": matcher, "hooks": [{"type": "command", "command": command}]}
 if wanted in pre and sum(
@@ -1290,7 +1344,7 @@ with open(state, "w") as fh:
 PY
 }
 
-if command -v python3 >/dev/null 2>&1; then
+if command -v "$PYTHON" >/dev/null 2>&1; then
   mkdir -p "$DEST/hooks"
   SETTINGS="$DEST/settings.json"
   install_hook check-agent-brief.py 'Agent|Task' 'brief hook'
@@ -1301,7 +1355,7 @@ if command -v python3 >/dev/null 2>&1; then
   install_hook check-symbol-search.py 'Bash|Grep' 'symbol search hook'
   install_hook check-plugin-mention.py '' 'plugin mention hook' UserPromptSubmit
 else
-  echo "!! python3 not found; skipping the hooks" >&2
+  echo "!! $PYTHON not found; skipping the hooks" >&2
 fi
 
 # settings.json is backed up before the merges above, which may change nothing;
