@@ -219,7 +219,8 @@ only when `settings.json` does not already carry them:
                                  breaks a rule; on git commit it scans the
                                  staged diff and names only the file and kind
                                  of a likely secret; blocks a download on a
-                                 hotspot or unknown network (reads nmcli);
+                                 hotspot or unknown network (reads nmcli,
+                                 or netsh on Windows);
                                  --network, --add-network, --metered-command
   log-usage.py                   PostToolUse hook on Read|Skill|Agent|Task and
                                  UserPromptSubmit hook: appends memory, guide,
@@ -519,7 +520,7 @@ report a problem.
 | Command | What it does |
 | --- | --- |
 | `tools/check.sh` | every gate before a commit; CI (`.github/workflows/ci.yml`) runs the same script |
-| `tools/test-hooks.sh` | feeds sample events to the hooks; each warn, block or log case has a silent twin, a stub `nmcli` fakes the network, and the usage reports are checked |
+| `tools/test-hooks.sh` | feeds sample events to the hooks; each warn, block or log case has a silent twin, a stub `nmcli` and a stub `netsh` fake the network, and the usage reports are checked |
 | `tools/test-ask-llm.sh` | runs `ask-llm` against a stub `llm` (chain, empty answers, `--private`, missing tools) and `ask-llm-web`'s answer wait against a fake page |
 | `tools/test-ollama-pick.sh` | runs `ollama-pick` against pages shaped like ollama.com's and stub `nvidia-smi` and `ollama` (parsing, fit, disk, install) |
 | `tools/check-guides.sh` | each add-on rule has a `*Cost:*`/`*Why:*` line, pack paths resolve, each add-on has a trigger row, YAML blocks parse, no project name from the local `tools/leak-names.local` appears |

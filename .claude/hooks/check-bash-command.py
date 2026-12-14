@@ -86,6 +86,23 @@ ADD_NETWORK_FLAG = "--add-network"
 METERED_COMMAND_FLAG = "--metered-command"
 # platform.system() names for Windows, also under Cygwin, MSYS and MinGW shells.
 WINDOWS_SYSTEMS = ("Windows", "CYGWIN", "MSYS", "MINGW")
+# Windows has no nmcli. netsh, a plain program with no PowerShell start-up, names
+# the Wi-Fi in use and the cost set on its profile; only Wi-Fi is read. Its labels
+# are translated with the Windows language except SSID, so the cost is matched in
+# English output only. Fixed and Variable are the metered costs. [ \t], not \s:
+# an empty value must not run on into the next line.
+WLAN_SSID = re.compile(r"^[ \t]*SSID[ \t]*:[ \t]*(.*?)[ \t]*$", re.MULTILINE)
+WLAN_COST = re.compile(r"^[ \t]*Cost[ \t]*:[ \t]*(\w+)", re.MULTILINE)
+METERED_COSTS = {"Fixed", "Variable"}
+# netsh names the Wi-Fi service wlansvc when it is not running: no Wi-Fi to read,
+# as on a wired desktop. Any other failure, such as no location permission,
+# leaves the network unknown.
+WLAN_SERVICE = "wlansvc"
+# netsh writes in the console (OEM) code page, which Python names "oem" on Windows only.
+NETSH_ENCODING = "oem" if sys.platform == "win32" else None
+# netsh is started by its full path: Windows looks a bare name up in the working
+# folder, the project, before System32.
+DEFAULT_SYSTEM_ROOT = r"C:\Windows"
 # nmcli device types that carry internet traffic; bridges, loopback, VPNs and
 # container veths are left out.
 UPLINK_TYPES = {"wifi", "ethernet", "gsm", "cdma", "bt"}
@@ -695,12 +712,12 @@ def downloads(code: str, cwd: str):
 
 
 class NetworkError(Exception):
-    """nmcli could not tell which network is in use."""
+    """nmcli or netsh could not tell which network is in use."""
 
 
 class NoNetworkTool(NetworkError):
-    """nmcli is not installed (macOS, Windows, WSL, Linux without
-    NetworkManager), so the network can never be read here."""
+    """nmcli is not installed (macOS, WSL, Linux without NetworkManager), or
+    on Windows netsh finds no Wi-Fi to read, so the network cannot be read here."""
 
 
 def nmcli(*args: str) -> str:
@@ -714,6 +731,24 @@ def nmcli(*args: str) -> str:
     if out.returncode != 0:
         raise NetworkError(f"`nmcli {' '.join(args)}` failed: {out.stderr.strip()}")
     return out.stdout
+
+
+def netsh(*args: str) -> str:
+    program = os.path.join(os.environ.get("SystemRoot", DEFAULT_SYSTEM_ROOT), "System32", "netsh.exe")
+    try:
+        out = subprocess.run([program, *args], capture_output=True, text=True, encoding=NETSH_ENCODING,
+                             errors="replace", check=False, timeout=NETWORK_TIMEOUT_SECONDS)
+    except FileNotFoundError as exc:
+        raise NoNetworkTool(f"{program} is not there, so the network cannot be read") from exc
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise NetworkError(f"netsh did not run: {exc}") from exc
+    if out.returncode != 0:
+        raise NetworkError(f"`netsh {' '.join(args)}` failed: {(out.stdout + out.stderr).strip()}")
+    return out.stdout
+
+
+def on_windows() -> bool:
+    return platform.system().startswith(WINDOWS_SYSTEMS)
 
 
 def terse_fields(line: str) -> list:
@@ -747,7 +782,19 @@ def main_networks() -> set:
 
 def uplinks() -> list:
     """(device, type, connection name, network name) of each connected line
-    that carries internet traffic; the network name of a Wi-Fi is its SSID."""
+    that carries internet traffic; the network name of a Wi-Fi is its SSID.
+    On Windows each connected Wi-Fi, under its SSID, which also names its profile."""
+    if on_windows():
+        try:
+            shown = netsh("wlan", "show", "interfaces")
+        except NetworkError as exc:
+            if WLAN_SERVICE in str(exc):
+                raise NoNetworkTool(f"no Wi-Fi service: {exc}") from exc
+            raise
+        ssids = [ssid for ssid in WLAN_SSID.findall(shown) if ssid]
+        if not ssids:
+            raise NoNetworkTool("no Wi-Fi in use; on Windows only Wi-Fi is read")
+        return [(ssid, "wifi", ssid, ssid) for ssid in ssids]
     devices = [terse_fields(line) for line in nmcli("-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device").splitlines()]
     lines = [(dev, kind, conn.strip()) for dev, kind, state, conn in (d for d in devices if len(d) == 4)
              if state.startswith("connected") and kind in UPLINK_TYPES]
@@ -816,11 +863,29 @@ def print_metered_commands() -> int:
     return 0
 
 
+def line_state(dev: str):
+    """(metered, driver) of a line in use: nmcli's GENERAL.METERED and
+    GENERAL.DRIVER. On Windows the cost of the Wi-Fi profile, as `yes (cost
+    Fixed)` when metered, and no driver."""
+    if on_windows():
+        try:
+            found = WLAN_COST.search(netsh("wlan", "show", "profiles", f"name={dev}"))
+            cost = found.group(1) if found else "not read"
+        except NetworkError as exc:
+            # The profile may have another name than the SSID, or one the console
+            # code page garbled; the name checks still run without its cost.
+            cost = f"not read: {exc}"
+        return ("yes" if cost in METERED_COSTS else "no") + f" (cost {cost})", ""
+    shown = nmcli("-g", "GENERAL.METERED,GENERAL.DRIVER", "device", "show", dev).splitlines()
+    metered, driver = (shown + ["", ""])[:2]
+    return metered, driver
+
+
 def network():
     """(verdict, detail). Verdicts: `hotspot` (a sign of a phone or mobile
     line), `unknown` (main lines are listed but none is in use, a name that may
-    be a mobile router's, or nmcli cannot tell), `main`, and `open` (no main
-    lines listed and no sign, or no nmcli to read the network with)."""
+    be a mobile router's, or nmcli or netsh cannot tell), `main`, and `open` (no
+    main lines listed and no sign, or no tool or Wi-Fi to read the network from)."""
     main = main_networks()
     try:
         signs, doubts, names, on_main = [], [], [], False
@@ -829,8 +894,7 @@ def network():
             if kind in MOBILE_TYPES:
                 signs.append(f"`{name}` is a {MOBILE_TYPES[kind]}")
                 continue
-            shown = nmcli("-g", "GENERAL.METERED,GENERAL.DRIVER", "device", "show", dev).splitlines()
-            metered, driver = (shown + ["", ""])[:2]
+            metered, driver = line_state(dev)
             if metered.startswith("yes"):
                 signs.append(f"`{name}` is metered ({metered})")
             if driver in TETHER_DRIVERS:
@@ -875,7 +939,8 @@ def download_block(code: str, cwd: str) -> str:
     where = "a phone hotspot or mobile line" if verdict == "hotspot" else "not a known main line"
     remember = "" if verdict == "hotspot" else (
         f" When the network can be read, also offer \"yes, and remember this network as a main line\"; on that "
-        f"answer, run `python3 {shlex.quote(os.path.realpath(__file__))} {ADD_NETWORK_FLAG}` first.")
+        f"answer, run `{shlex.quote(sys.executable)} -X utf8 {shlex.quote(os.path.realpath(__file__))} "
+        f"{ADD_NETWORK_FLAG}` first.")
     return (f"{', '.join(f'`{what}`' for what in found)} downloads data, and the network is {where}: {detail}. "
             f"Blocked before any data was used (guides/core/network-downloads.md). Estimate the whole download. "
             f"Under {SMALL_DOWNLOAD_MB} MB: run it again with `DOWNLOAD_MB=<estimate>` in front of the command. "

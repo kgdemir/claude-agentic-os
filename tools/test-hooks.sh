@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 python3 -I - "$PWD/.claude/hooks" <<'PY'
-import json, os, shutil, subprocess, sys, tempfile, time
+import contextlib, io, json, os, shlex, shutil, subprocess, sys, tempfile, time
 
 HOOKS = sys.argv[1]
 # Run from a Claude Code session, the project dir of that session would leak into the
@@ -52,6 +52,26 @@ with open(os.path.join(NET_STUB, "nmcli"), "w") as fh:
              '  *) printf "%s\\n" "$FAKE_NM_DEVICES" ;;\n'
              'esac\n')
 os.chmod(os.path.join(NET_STUB, "nmcli"), 0o755)
+# netsh as Windows prints it in English, at %SystemRoot%\\System32\\netsh.exe; the
+# profile only for the Wi-Fi in use. A netsh found by name instead is a decoy,
+# like one planted in a project that Windows would find in the working folder.
+os.makedirs(os.path.join(NET_STUB, "System32"))
+with open(os.path.join(NET_STUB, "System32", "netsh.exe"), "w") as fh:
+    fh.write('#!/bin/sh\n'
+             'case "$FAKE_NETSH_FAIL" in\n'
+             '  wlansvc) echo "The Wireless AutoConfig Service (wlansvc) is not running."; exit 1 ;;\n'
+             '  location) echo "Network shell commands need location permission to access WLAN information."; exit 1 ;;\n'
+             'esac\n'
+             'case "$*" in\n'
+             '  "wlan show interfaces") printf "%s\\n" "$FAKE_NETSH_IFACES" ;;\n'
+             '  "wlan show profiles name=$FAKE_NETSH_SSID") printf "%s\\n" "$FAKE_NETSH_PROFILE" ;;\n'
+             '  *) echo "Profile not found"; exit 1 ;;\n'
+             'esac\n')
+with open(os.path.join(NET_STUB, "netsh"), "w") as fh:
+    fh.write('#!/bin/sh\necho "decoy netsh ran"\nexit 1\n')
+for name in ("netsh", os.path.join("System32", "netsh.exe")):
+    os.chmod(os.path.join(NET_STUB, name), 0o755)
+os.environ["SystemRoot"] = NET_STUB
 os.environ["PATH"] = NET_STUB + os.pathsep + os.environ["PATH"]
 os.environ["CLAUDE_CONFIG_DIR"] = NET_CONFIG
 def net(devices="eth0:ethernet:connected:Wired connection 1", wifi="", show="no\ne1000e", fail=""):
@@ -278,6 +298,7 @@ try:
     expect("main wired connection (silent)", B, bash(DL), None)
     on_wifi("CafeNet")
     expect("Wi-Fi not in the main list", B, bash(DL), "not listed in main-networks.txt")
+    expect("remember command names the hook's own Python", B, bash(DL), f"`{shlex.quote(sys.executable)} ")
     net(devices="eth0:ethernet:connected:Office LAN")
     expect("wired line not in the main list", B, bash(DL), "not listed in main-networks.txt")
     net(fail="1")
@@ -406,6 +427,66 @@ try:
         verdict, detail = hook.network()
     if verdict != "open" or "not installed" not in detail:
         failures.append(f"no nmcli, main lines listed: got {verdict!r} {detail!r}")
+finally:
+    os.remove(MAIN_FILE)
+# Windows: netsh reads the Wi-Fi in use and the cost of its profile (ADR-0026).
+# ssid None: no SSID line; "": an empty one, as while connecting. profile: the
+# only name netsh finds a profile for, when it is not the SSID.
+def win_wifi(ssid, cost="Unrestricted", fail="", profile=None):
+    os.environ.update(FAKE_NETSH_SSID=(ssid or "") if profile is None else profile, FAKE_NETSH_FAIL=fail, FAKE_NETSH_IFACES=(
+        "There is 1 interface on the system:\n\n    Name                   : Wi-Fi\n"
+        "    State                  : connected\n" + (f"    SSID                   : {ssid}\n" if ssid is not None else "") +
+        "    AP BSSID               : 0a:1b:2c:3d:4e:5f\n    Profile                : " + (ssid or "")),
+        FAKE_NETSH_PROFILE=(f"Cost settings\n-------------\n    Cost                   : {cost}\n"
+                            "    Congested              : No\n    Cost Source            : Default"))
+def win_network():
+    with mock.patch.object(hook.platform, "system", return_value="Windows"):
+        return hook.network()
+for ssid, cost, fail, wanted, part in (
+        ("iPhone", "Unrestricted", "", "hotspot", 'netsh wlan set profileparameter name="iPhone" cost=Fixed'),
+        ("CafeNet", "Fixed", "", "hotspot", "`CafeNet` is metered (yes (cost Fixed))"),
+        ("CafeNet", "Variable", "", "hotspot", "is metered (yes (cost Variable))"),
+        ("Home_5G", "Unrestricted", "", "unknown", "a name a mobile router may have"),
+        ("CafeNet", "Unrestricted", "", "open", "no main lines listed"),
+        (None, "Unrestricted", "", "open", "only Wi-Fi is read"),
+        ("", "Unrestricted", "", "open", "only Wi-Fi is read"),
+        ("CafeNet", "Unrestricted", "wlansvc", "open", "wlansvc"),
+        ("CafeNet", "Unrestricted", "location", "open", "location permission")):
+    win_wifi(ssid, cost, fail)
+    verdict, detail = win_network()
+    if verdict != wanted or part not in detail:
+        failures.append(f"Windows Wi-Fi {ssid!r} cost {cost} fail {fail!r}: got {verdict!r} {detail!r}")
+win_wifi("Jane's iPhone", profile="Jane iPhone")
+verdict, detail = win_network()
+if verdict != "hotspot":
+    failures.append(f"Windows hotspot whose profile lookup fails: got {verdict!r} {detail!r}")
+with open(MAIN_FILE, "w") as fh:
+    fh.write("HomeNet\n")
+try:
+    for ssid, cost, fail, profile, wanted in (
+            ("HomeNet", "Unrestricted", "", None, "main"), ("CafeNet", "Unrestricted", "", None, "unknown"),
+            ("HomeNet", "Fixed", "", None, "hotspot"), ("HomeNet", "Unrestricted", "", "Home", "main"),
+            ("CafeNet", "Unrestricted", "location", None, "unknown"),
+            ("CafeNet", "Unrestricted", "wlansvc", None, "open")):
+        win_wifi(ssid, cost, fail, profile)
+        verdict, detail = win_network()
+        if verdict != wanted:
+            failures.append(f"Windows Wi-Fi {ssid!r} cost {cost} fail {fail!r} profile {profile!r}, "
+                            f"main lines listed: got {verdict!r} {detail!r}")
+    win_wifi("")
+    with mock.patch.object(hook.platform, "system", return_value="Windows"), \
+         contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        code = hook.add_network()
+    with open(MAIN_FILE) as fh:
+        if code != 1 or fh.read() != "HomeNet\n":
+            failures.append(f"Windows --add-network with an empty SSID: got {code}")
+    win_wifi("CafeNet")
+    with mock.patch.object(hook.platform, "system", return_value="Windows"), \
+         contextlib.redirect_stdout(io.StringIO()):
+        code = hook.add_network()
+    with open(MAIN_FILE) as fh:
+        if code != 0 or fh.read() != "HomeNet\nCafeNet\n":
+            failures.append(f"Windows --add-network: got {code}")
 finally:
     os.remove(MAIN_FILE)
 on_wifi("iPhone")
