@@ -34,6 +34,9 @@ tools/test-ask-llm.sh
 step "ollama-pick"
 tools/test-ollama-pick.sh
 
+step "installer"
+tools/test-install.sh
+
 step "guides"
 tools/check-guides.sh
 

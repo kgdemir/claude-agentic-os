@@ -46,6 +46,7 @@ Never hard-code a person, a machine or a path. The installer substitutes:
 | `{{OWNER_EMAIL}}` | contact email |
 | `{{PROJECT_ROOT}}` | where the person's projects live |
 | `{{PROJECT_LOCATION_IMPORT}}` | the import line for `addons/project-location.md`, or nothing when the person opts out |
+| `{{TEXT_TASKS_GUIDE}}` | the plain-text trigger row's guide: `tools/ask-llm.md`, or `addons/text-tasks-in-claude.md` with `--no-other-models` |
 
 The installer aborts if any `{{UPPER_CASE}}` placeholder survives substitution, so a new placeholder
 needs a matching `sed` expression in `install_file()`.

@@ -60,7 +60,7 @@ with the Read tool before working on that part, and follow it.
 | Project built with Vite | `~/.claude/guides/tools/vite.md` |
 | An LSP server is missing (the `check-lsp-servers.py` hook warned) or being installed | `~/.claude/guides/tools/lsp-servers.md` |
 | Code starts child processes, any language | `~/.claude/guides/tools/child-processes.md` |
-| Plain text work (drafts, rewording, translation, summaries, many similar texts) | `~/.claude/guides/tools/ask-llm.md` |
+| Plain text work (drafts, rewording, translation, summaries, many similar texts) | `~/.claude/guides/{{TEXT_TASKS_GUIDE}}` |
 | Project calls `ffmpeg` or `ffprobe` | `~/.claude/guides/tools/ffmpeg.md` |
 | Project exports Markdown to PDF | `~/.claude/guides/tools/pdf-export.md` |
 | Realtime messaging or live audio/video (WebSocket, SignalR, WebRTC, SFU) | `~/.claude/guides/features/realtime-media.md` |

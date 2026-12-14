@@ -106,6 +106,7 @@ Non-interactive:
 | `--project-root` | Where your projects live (default `~/claude`) |
 | `--with-project-location` / `--no-project-location` | Import the add-on rule that keeps every project under `--project-root` and asks which one to load when Claude starts elsewhere (`-y`: on), or leave it out |
 | `--main-networks <a,b>` | Wi-Fi or connection names of your main lines, written to `~/.claude/main-networks.txt`; any other network then counts as unknown and downloads wait for a yes (asked only where `nmcli` exists; ADR-0023) |
+| `--with-other-models` / `--no-other-models` | Let Claude hand plain text work to Gemini, OpenRouter, OpenAI or a local model through `ask-llm`, which comes with the launcher (`-y`: the earlier choice, else on), or keep it inside Claude ([below](#handing-text-work-to-other-models)) |
 | `--with-launcher` / `--no-launcher` | Install the optional launcher, or skip the question |
 | `--with-statusline` / `--no-statusline` | Install the statusline, or skip the question |
 | `--with-plugins` / `--no-plugins` | Install the plugin set, or skip the question |
@@ -438,6 +439,13 @@ cheaper model and keep its own plan usage for the code (ADR-0019). The add-on ru
 summary that needs no project knowledge, big enough to write straight to a file.
 It is **never** used for code, tests, scripts, commands, configuration or reviews.
 
+To keep all text with Anthropic, answer no at the installer's question or pass
+`--no-other-models`. The trigger row then points to
+`guides/addons/text-tasks-in-claude.md` instead: plain text work goes to a Haiku
+subagent, no other model or chat page sees it, and the installer leaves out `llm`
+and the local model step (ADR-0026). A later `-y` run keeps that choice. Without
+the launcher, which brings `ask-llm`, the row points there too.
+
 ```bash
 ask-llm "Translate to English:" < notes.md          # Gemini, then OpenRouter free, then OpenAI;
                                                     # with no API key, the ChatGPT, then Gemini web page
@@ -520,6 +528,7 @@ report a problem.
 | Command | What it does |
 | --- | --- |
 | `tools/check.sh` | every gate before a commit; CI (`.github/workflows/ci.yml`) runs the same script |
+| `tools/test-install.sh` | runs `install.sh -y` in throwaway homes and checks the plain-text row, with and without `ask-llm` (ADR-0026) |
 | `tools/test-hooks.sh` | feeds sample events to the hooks; each warn, block or log case has a silent twin, a stub `nmcli` and a stub `netsh` fake the network, and the usage reports are checked |
 | `tools/test-ask-llm.sh` | runs `ask-llm` against a stub `llm` (chain, empty answers, `--private`, missing tools) and `ask-llm-web`'s answer wait against a fake page |
 | `tools/test-ollama-pick.sh` | runs `ollama-pick` against pages shaped like ollama.com's and stub `nvidia-smi` and `ollama` (parsing, fit, disk, install) |

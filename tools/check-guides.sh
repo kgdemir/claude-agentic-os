@@ -65,6 +65,12 @@ for doc in markdown + [ROOT / "README.md", ROOT / "CONTRIBUTING.md"]:
 
 # 3. Trigger rows
 table = (PACK / "CLAUDE.md").read_text(encoding="utf-8")
+# The plain-text row names its guide through a placeholder; check it as installed by default.
+default = re.search(r'^TEXT_TASKS_GUIDE="([^"]+)"$', (ROOT / "install.sh").read_text(encoding="utf-8"), re.M)
+if default:
+    table = table.replace("{{TEXT_TASKS_GUIDE}}", default.group(1))
+else:
+    failures.append('install.sh: no TEXT_TASKS_GUIDE="..." line')
 rows = "\n".join(line for line in table.splitlines() if line.startswith("| "))
 for folder in ADDON_DIRS:
     for guide in sorted((GUIDES / folder).glob("*.md")):

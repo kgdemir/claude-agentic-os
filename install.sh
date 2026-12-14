@@ -17,6 +17,7 @@ PROJECT_ROOT=""
 MAIN_NETWORKS=""
 MAIN_NETWORKS_GIVEN=""
 WITH_PROJECT_LOCATION=""
+WITH_OTHER_MODELS=""
 WITH_LAUNCHER=""
 WITH_STATUSLINE=""
 WITH_PLUGINS=""
@@ -42,6 +43,10 @@ usage: ./install.sh [options]
                          Load the add-on rule that keeps every project under
                          the project root (default with -y)
   --no-project-location  Leave that rule out
+  --with-other-models    Let Claude hand plain text work to Gemini, OpenRouter,
+                         OpenAI or a local model through ask-llm, which comes
+                         with the launcher (default with -y: the earlier choice)
+  --no-other-models      Keep plain text work inside Claude (Haiku subagents)
   --with-launcher        Also install the runclaude launcher
   --no-launcher          Skip the launcher without asking
   --with-statusline      Install the statusline for this OS and register it
@@ -72,6 +77,8 @@ while [ $# -gt 0 ]; do
     --main-networks) MAIN_NETWORKS="${2:-}"; MAIN_NETWORKS_GIVEN=yes; shift 2 ;;
     --with-project-location) WITH_PROJECT_LOCATION=yes; shift ;;
     --no-project-location) WITH_PROJECT_LOCATION=no; shift ;;
+    --with-other-models) WITH_OTHER_MODELS=yes; shift ;;
+    --no-other-models) WITH_OTHER_MODELS=no; shift ;;
     --with-launcher) WITH_LAUNCHER=yes; shift ;;
     --no-launcher) WITH_LAUNCHER=no; shift ;;
     --with-statusline) WITH_STATUSLINE=yes; shift ;;
@@ -263,6 +270,55 @@ if [ "$WITH_PROJECT_LOCATION" = "yes" ]; then
   PROJECT_LOCATION_IMPORT="- Project location (all projects under one root): @~/.claude/guides/addons/project-location.md"
 fi
 
+# The launcher is settled before the files are written: its bins bring ask-llm,
+# which the plain-text trigger row below may name.
+if [ -z "$WITH_LAUNCHER" ]; then
+  if [ -n "$ASSUME_YES" ] || [ ! -t 0 ]; then
+    WITH_LAUNCHER=no
+  else
+    echo
+    echo "The optional runclaude launcher (installed to $DEST/bin) opens a project,"
+    echo "installs missing tools (git, gh, jq, uv, node, bun, .NET, Claude Code) with"
+    echo "$PKG_MANAGER, sets up a memsearch venv, and fast-forwards the default branch"
+    echo "when the tree is clean."
+    ANSWER="$(ask 'Install it?' 'no')"
+    case "$ANSWER" in [Yy]*) WITH_LAUNCHER=yes ;; *) WITH_LAUNCHER=no ;; esac
+  fi
+fi
+if [ "$WITH_LAUNCHER" = "yes" ] && [ "$OS_KIND" != "macos" ] && [ "$OS_KIND" != "linux" ]; then
+  echo "!! The launcher supports macOS and Linux only; skipping on $OS_NAME." >&2
+  # Its bins are not copied, so the ask-llm step below is skipped too.
+  WITH_LAUNCHER=no
+fi
+
+# The guide behind the plain-text trigger row. ask-llm hands text to models of
+# other providers; some people want no text to leave Anthropic (ADR-0026). The
+# default is the choice an earlier install left in CLAUDE.md, else yes, which is
+# how earlier versions of the pack behaved. Without ask-llm the row would name a
+# program that is not there, so text stays inside Claude.
+TEXT_TASKS_IN_CLAUDE="addons/text-tasks-in-claude.md"
+if [ "$WITH_LAUNCHER" != "yes" ] && [ ! -x "$DEST/bin/ask-llm" ]; then
+  if [ "$WITH_OTHER_MODELS" = "yes" ]; then
+    echo "!! ask-llm comes with the launcher (macOS and Linux), which is not installed; plain text work stays inside Claude." >&2
+  fi
+  WITH_OTHER_MODELS=no
+elif [ -z "$WITH_OTHER_MODELS" ]; then
+  OTHER_MODELS_DEFAULT=yes
+  if grep -qF "guides/$TEXT_TASKS_IN_CLAUDE" "$DEST/CLAUDE.md" 2>/dev/null; then
+    OTHER_MODELS_DEFAULT=no
+  fi
+  if [ -n "$ASSUME_YES" ] || [ ! -t 0 ]; then
+    WITH_OTHER_MODELS="$OTHER_MODELS_DEFAULT"
+  else
+    ANSWER="$(ask 'May Claude hand plain text work (drafts, translations) to Gemini, OpenRouter, OpenAI or a local model?' "$OTHER_MODELS_DEFAULT")"
+    case "$ANSWER" in [Nn]*) WITH_OTHER_MODELS=no ;; *) WITH_OTHER_MODELS=yes ;; esac
+  fi
+fi
+TEXT_TASKS_GUIDE="tools/ask-llm.md"
+if [ "$WITH_OTHER_MODELS" = "no" ]; then
+  TEXT_TASKS_GUIDE="$TEXT_TASKS_IN_CLAUDE"
+fi
+
 # Main lines for the download network check (guides/core/network-downloads.md).
 # Asked only where nmcli can read the network; without a terminal and under -y
 # the file is kept as it is. Pressing Enter keeps the names already listed.
@@ -294,6 +350,7 @@ echo "    Called         : $CALL_NAME"
 echo "    Email          : $OWNER_EMAIL"
 echo "    Project root   : $PROJECT_ROOT"
 echo "    Location rule  : $WITH_PROJECT_LOCATION"
+echo "    Other models   : $WITH_OTHER_MODELS"
 if [ -n "$MAIN_NETWORKS_GIVEN" ]; then
   echo "    Main networks  : ${MAIN_NETWORKS:-none}"
 fi
@@ -316,6 +373,7 @@ install_file() { # install_file <relative path>
       -e "s|{{OWNER_EMAIL}}|$OWNER_EMAIL|g" \
       -e "s|{{PROJECT_ROOT}}|$PROJECT_ROOT|g" \
       -e "s|{{PROJECT_LOCATION_IMPORT}}|$PROJECT_LOCATION_IMPORT|g" \
+      -e "s|{{TEXT_TASKS_GUIDE}}|$TEXT_TASKS_GUIDE|g" \
       "$src" > "$rendered"
   # Compare the rendered file, not the template: a template with placeholders
   # never equals its installed copy, so every re-run used to back it up.
@@ -397,41 +455,24 @@ fi
 
 # ------------------------------------------------------------------ launcher
 
-if [ -z "$WITH_LAUNCHER" ]; then
-  if [ -n "$ASSUME_YES" ] || [ ! -t 0 ]; then
-    WITH_LAUNCHER=no
-  else
-    echo
-    echo "The optional runclaude launcher (installed to $DEST/bin) opens a project,"
-    echo "installs missing tools (git, gh, jq, uv, node, bun, .NET, Claude Code) with"
-    echo "$PKG_MANAGER, sets up a memsearch venv, and fast-forwards the default branch"
-    echo "when the tree is clean."
-    ANSWER="$(ask 'Install it?' 'no')"
-    case "$ANSWER" in [Yy]*) WITH_LAUNCHER=yes ;; *) WITH_LAUNCHER=no ;; esac
-  fi
-fi
-
 if [ "$WITH_LAUNCHER" = "yes" ]; then
-  if [ "$OS_KIND" = "other" ]; then
-    echo "!! The launcher supports macOS and Linux only; skipping on $OS_NAME." >&2
-  else
-    mkdir -p "$DEST/bin"
-    # lsp-setup sets up LSP plugins and servers for the project runclaude opens;
-    # ask-llm and ask-llm-web hand simple text tasks to other models; ollama-pick
-    # finds the local model that fits this machine.
-    for BIN in runclaude lsp-setup ask-llm ask-llm-web ollama-pick; do
-      if [ -e "$DEST/bin/$BIN" ] && ! cmp -s "$SRC_DIR/.claude/bin/$BIN" "$DEST/bin/$BIN"; then
-        cp -p "$DEST/bin/$BIN" "$DEST/bin/$BIN.backup-$STAMP"
-        echo "    backed up  $DEST/bin/$BIN.backup-$STAMP"
-      fi
-      cp -p "$SRC_DIR/.claude/bin/$BIN" "$DEST/bin/$BIN"
-      chmod +x "$DEST/bin/$BIN"
-      echo "    installed  $DEST/bin/$BIN"
-    done
-    # The function, not a bare PATH entry: it re-sources the memsearch venv in
-    # the calling shell after the launcher exits, which a subprocess cannot do.
-    RC_MARKER="# >>> claude rules pack (runclaude) >>>"
-    RC_BLOCK="$(cat <<SHELLFN
+  mkdir -p "$DEST/bin"
+  # lsp-setup sets up LSP plugins and servers for the project runclaude opens;
+  # ask-llm and ask-llm-web hand simple text tasks to other models; ollama-pick
+  # finds the local model that fits this machine.
+  for BIN in runclaude lsp-setup ask-llm ask-llm-web ollama-pick; do
+    if [ -e "$DEST/bin/$BIN" ] && ! cmp -s "$SRC_DIR/.claude/bin/$BIN" "$DEST/bin/$BIN"; then
+      cp -p "$DEST/bin/$BIN" "$DEST/bin/$BIN.backup-$STAMP"
+      echo "    backed up  $DEST/bin/$BIN.backup-$STAMP"
+    fi
+    cp -p "$SRC_DIR/.claude/bin/$BIN" "$DEST/bin/$BIN"
+    chmod +x "$DEST/bin/$BIN"
+    echo "    installed  $DEST/bin/$BIN"
+  done
+  # The function, not a bare PATH entry: it re-sources the memsearch venv in
+  # the calling shell after the launcher exits, which a subprocess cannot do.
+  RC_MARKER="# >>> claude rules pack (runclaude) >>>"
+  RC_BLOCK="$(cat <<SHELLFN
 $RC_MARKER
 export CLAUDE_ROOT="$PROJECT_ROOT"
 runclaude () {
@@ -443,29 +484,28 @@ runclaude () {
 # <<< claude rules pack (runclaude) <<<
 SHELLFN
 )"
-    case "${SHELL:-}" in
-      */zsh) SHELL_RC="$HOME/.zshrc" ;;
-      */bash) SHELL_RC="$HOME/.bashrc" ;;
-      *) SHELL_RC="$HOME/.profile" ;;
-    esac
+  case "${SHELL:-}" in
+    */zsh) SHELL_RC="$HOME/.zshrc" ;;
+    */bash) SHELL_RC="$HOME/.bashrc" ;;
+    *) SHELL_RC="$HOME/.profile" ;;
+  esac
 
-    if grep -qF "$RC_MARKER" "$SHELL_RC" 2>/dev/null; then
-      echo "    already wired  $SHELL_RC"
-    else
-      ANSWER="$(ask_change "Add CLAUDE_ROOT and the runclaude function to $SHELL_RC?")"
-      case "$ANSWER" in
-        [Nn]*)
-          echo
-          echo "    Add this to your shell rc yourself:"
-          printf '%s\n' "$RC_BLOCK" | sed 's/^/      /'
-          ;;
-        *)
-          [ -e "$SHELL_RC" ] && cp -p "$SHELL_RC" "$SHELL_RC.backup-$STAMP"
-          printf '\n%s\n' "$RC_BLOCK" >> "$SHELL_RC"
-          echo "    wired  $SHELL_RC  (open a new shell, or: source $SHELL_RC)"
-          ;;
-      esac
-    fi
+  if grep -qF "$RC_MARKER" "$SHELL_RC" 2>/dev/null; then
+    echo "    already wired  $SHELL_RC"
+  else
+    ANSWER="$(ask_change "Add CLAUDE_ROOT and the runclaude function to $SHELL_RC?")"
+    case "$ANSWER" in
+      [Nn]*)
+        echo
+        echo "    Add this to your shell rc yourself:"
+        printf '%s\n' "$RC_BLOCK" | sed 's/^/      /'
+        ;;
+      *)
+        [ -e "$SHELL_RC" ] && cp -p "$SHELL_RC" "$SHELL_RC.backup-$STAMP"
+        printf '\n%s\n' "$RC_BLOCK" >> "$SHELL_RC"
+        echo "    wired  $SHELL_RC  (open a new shell, or: source $SHELL_RC)"
+        ;;
+    esac
   fi
 fi
 
@@ -798,7 +838,7 @@ fi
 
 # ---------------------------------------------------------------------- ask-llm
 
-if [ "$WITH_LAUNCHER" = "yes" ]; then
+if [ "$WITH_LAUNCHER" = "yes" ] && [ "$WITH_OTHER_MODELS" = "yes" ]; then
   # ask-llm calls Gemini, OpenRouter, OpenAI and a local Ollama model through
   # the llm CLI. llm and its plugins are pinned so a new release cannot change what
   # the step installs. It runs here, after confirm_install is defined.
