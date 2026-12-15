@@ -131,6 +131,11 @@ VENV_DIR="${CLAUDE_VENV:-$HOME/.claude/.venv}"
 # memsearch needs Python >= 3.10; macOS only ships 3.9 at /usr/bin/python3,
 # so the venv is built by uv with a uv-managed interpreter of this version.
 PY_VERSION="3.12"
+# Installed beside memsearch on every install and upgrade. memsearch 0.4.30 asks
+# for tokenizers>=0.15 with no upper limit, but its ONNX embedder calls
+# Tokenizer.enable_padding, enable_truncation and encode_batch, which tokenizers
+# 1.0.0 removed. Drop the pin once a memsearch release supports tokenizers 1.x.
+TOKENIZERS_PIN="tokenizers<1"
 
 # memsearch config holds a RELATIVE milvus.uri (".memsearch/milvus.db") so each
 # project gets its own Milvus Lite database instead of sharing one file and
@@ -373,7 +378,7 @@ if [ ! -f "$VENV_DIR/bin/activate" ] \
   uv venv --seed --python "$PY_VERSION" "$VENV_DIR"
 
   echo "==> First install..."
-  uv pip install --python "$VENV_DIR/bin/python" "memsearch[onnx]"
+  uv pip install --python "$VENV_DIR/bin/python" "memsearch[onnx]" "$TOKENIZERS_PIN"
 fi
 
 # shellcheck source=/dev/null
@@ -384,7 +389,7 @@ source "$VENV_DIR/bin/activate"
 # session-start hook prints "UPDATE: ... available" whenever PyPI is ahead.
 # An upgrade that fails (offline, index down) only warns while an installed
 # copy exists; with none installed the hooks cannot run, so stop.
-if ! uv pip install --quiet --python "$VENV_DIR/bin/python" --upgrade "memsearch[onnx]"; then
+if ! uv pip install --quiet --python "$VENV_DIR/bin/python" --upgrade "memsearch[onnx]" "$TOKENIZERS_PIN"; then
   if uv pip show --python "$VENV_DIR/bin/python" memsearch >/dev/null 2>&1; then
     echo "==> memsearch upgrade failed; keeping the installed version" >&2
   else
