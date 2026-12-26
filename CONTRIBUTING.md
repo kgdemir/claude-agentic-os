@@ -51,6 +51,13 @@ Never hard-code a person, a machine or a path. The installer substitutes:
 The installer aborts if any `{{UPPER_CASE}}` placeholder survives substitution, so a new placeholder
 needs a matching `sed` expression in `install_file()`.
 
+## Which branch
+
+- `main` is for the newest model of each family. Pull requests go here.
+- `5.5-and-older` is for Opus 5.5, Sonnet 5.5 and earlier models, and gets bug and
+  security fixes only. Fix on `main` first, then copy the commit with
+  `git cherry-pick -x`. Never merge `main` into it (ADR-0027).
+
 ## Before opening a pull request
 
 ```sh

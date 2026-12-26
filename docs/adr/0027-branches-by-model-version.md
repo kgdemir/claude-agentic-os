@@ -56,3 +56,9 @@ branch.
 ### Risks
 - The branch name suggests that Fable 5.2 and Haiku 5.5 belong on it. The README of each branch has to name its models.
 - The branches drift apart, and a cherry-pick stops applying cleanly. The fix is then written by hand on the older branch.
+
+## Amendment 2026-12-26
+
+The split is in place: `b5f866b` on `5.5-and-older` and `73b3390` on `main` name
+the models of each branch, and `97eab33` puts the rules in capitals into plain
+wording on `main` only.
