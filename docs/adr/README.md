@@ -31,3 +31,4 @@ renumbered; an accepted ADR is superseded, not rewritten.
 | [0024](0024-rarely-used-plugins-installed-off.md) | Rarely used plugins are installed but left off | accepted | 2026-12-11 |
 | [0025](0025-prompt-hook-offers-off-plugins.md) | A prompt hook offers off plugins and points to on ones | accepted | 2026-12-11 |
 | [0026](0026-windows-git-bash-and-claude-only-text.md) | Git Bash installs on Windows, and plain text kept inside Claude | accepted | 2026-12-14 |
+| [0027](0027-branches-by-model-version.md) | One branch per model generation | accepted | 2026-12-26 |
