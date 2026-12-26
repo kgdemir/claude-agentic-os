@@ -63,6 +63,8 @@ per-person placeholders and installs them into `~/.claude`.
 
 ## Conventions
 - Rules are project-agnostic and carry their cost, or a `*Why:*` line when preventive (`CONTRIBUTING.md`, ADR-0008).
+- Branches (ADR-0027): `main` is for the newest model of each family; `5.5-and-older` gets
+  bug and security fixes only, by `git cherry-pick -x` from `main`. Never merge `main` into it.
 - Git: stage named paths only — never `git add -A`/`.`.
 - Owner: Kerim Gökhan DEMİR. Never add AI attribution to any file, commit, or PR.
 
