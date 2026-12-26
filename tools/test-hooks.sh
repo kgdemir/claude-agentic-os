@@ -391,24 +391,25 @@ for command in ("npm test", "uv run pytest", "pip list", "docker ps", "docker co
                 "npm --prefix web test", "claude plugin list",
                 "ls -la", "grep -rn 'docker pull' docs", "echo 'npm install'"):
     expect(f"no download in {command!r} on a hotspot (silent)", B, bash(command), None)
-MARK = "nmcli connection modify iPhone connection.metered yes"
-expect("hotspot by name only: marking it metered is offered", B, bash(DL), MARK)
-on_wifi("iPhone", show="yes\nmt7921e")
-if MARK in run(B, bash(DL)):
-    failures.append("hotspot already metered: marking it must not be offered")
-code, out = cli("--metered-command")
-if code != 0 or MARK not in out:
-    failures.append(f"--metered-command on Linux: got {code} {out!r}")
-net(fail="1")
-code, out = cli("--metered-command")
-if code != 0 or "<network name>" not in out:
-    failures.append(f"--metered-command, nmcli fails: got {code} {out!r}")
 import importlib.util
 from unittest import mock
 spec = importlib.util.spec_from_file_location("check_bash_command", os.path.join(HOOKS, B))
 hook = importlib.util.module_from_spec(spec)
 sys.dont_write_bytecode = True  # importing the hook must not leave __pycache__ in the pack
 spec.loader.exec_module(hook)
+# The hook answers for the OS it runs on; the table below checks the text for each OS.
+MARK = hook.metered_command("iPhone")
+expect("hotspot by name only: marking it metered is offered", B, bash(DL), MARK)
+on_wifi("iPhone", show="yes\nmt7921e")
+if MARK in run(B, bash(DL)):
+    failures.append("hotspot already metered: marking it must not be offered")
+code, out = cli("--metered-command")
+if code != 0 or MARK not in out:
+    failures.append(f"--metered-command on this OS: got {code} {out!r}")
+net(fail="1")
+code, out = cli("--metered-command")
+if code != 0 or "<network name>" not in out:
+    failures.append(f"--metered-command, nmcli fails: got {code} {out!r}")
 for system, release, wanted in (("Darwin", "23.4.0", "Low Data Mode"),
                                 ("Windows", "10", 'netsh wlan set profileparameter name="Cafe" cost=Fixed'),
                                 ("MINGW64_NT-10.0", "3.4", "netsh wlan set profileparameter"),
