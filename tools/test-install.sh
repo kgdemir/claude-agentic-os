@@ -6,7 +6,8 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-WORK="$(mktemp -d)"
+# Resolved: macOS temp folders sit behind the link /var, and the cygpath stub resolves links.
+WORK="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$WORK"' EXIT
 FAILURES=0
 fail() { echo "!! $*" >&2; FAILURES=$((FAILURES + 1)); }
