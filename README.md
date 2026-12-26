@@ -17,8 +17,12 @@ name, GitHub handle, email, reply language and projects folder are placeholders
 filled in at install time. The rule that keeps every project in that folder is
 optional (`--no-project-location`).
 
+**This branch, `5.5-and-older`, is for Opus 5.5, Sonnet 5.5 and earlier models.** It gets
+bug and security fixes only. For Opus 5.6, Sonnet 5.6, Fable 5.2, Haiku 5.5 and later, use
+[`main`](https://github.com/kgdemir/claude-agentic-os/tree/main) (ADR-0027).
+
 ```sh
-git clone https://github.com/kgdemir/claude-agentic-os.git
+git clone -b 5.5-and-older https://github.com/kgdemir/claude-agentic-os.git
 cd claude-agentic-os
 ./install.sh
 ```
