@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "5.5-and-older"]
   pull_request:
 
 permissions:

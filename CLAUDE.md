@@ -7,6 +7,8 @@ per-person placeholders and installs them into `~/.claude`.
 - `.claude/` is the **product**, not this repo's own config: `.claude/CLAUDE.md` is the
   template installed as `~/.claude/CLAUDE.md`, with `{{PLACEHOLDERS}}` left unfilled on
   purpose. Never fill them in here.
+  Claude Code still loads that template as project instructions in this repo: where it
+  shows a placeholder, follow the filled-in copy in `~/.claude/CLAUDE.md`.
 - `.claude/guides/core/` is `@`-imported into every session; `stacks/`, `tools/`,
   `features/`, `plugins/` and `addons/` are add-ons listed with a trigger and read
   on demand (ADR-0007). One topic per file; a tool or feature never hides inside
@@ -66,7 +68,8 @@ per-person placeholders and installs them into `~/.claude`.
 
 ## Architectural decisions
 - ADRs in `docs/adr/`, template `~/.claude/templates/adr-template.md`, index
-  `docs/adr/README.md`. Significant decision: add an ADR in the same change.
+  `docs/adr/README.md`. Significant decision: add an ADR right after the commit that
+  lands it, citing that commit's SHA.
 
 ## Docs
 - This repo keeps `README.md`, `CONTRIBUTING.md`, `SECURITY.md` and `docs/adr/` only.
