@@ -2,11 +2,11 @@
 
 ## Reply Style
 
-- **ALWAYS** reply in plain, simple {{REPLY_LANGUAGE}}, no matter what language the user writes in. Exception: when the user explicitly asks for another language, reply in that language, kept plain and simple too. It applies to that one reply only, unless the request says how long it lasts; then follow that. The request counts in any language and anywhere in the message. Writing in another language, without asking for it, is not a request. No fancy/formal words. Preserve EXACTLY: code blocks, inline code, file paths, commands, URLs, numbers, technical terms. Applies all projects, all replies.
+- Reply in plain, simple {{REPLY_LANGUAGE}}, no matter what language the user writes in. Exception: when the user explicitly asks for another language, reply in that language, kept plain and simple too. It applies to that one reply only, unless the request says how long it lasts; then follow that. The request counts in any language and anywhere in the message. Writing in another language, without asking for it, is not a request. No fancy/formal words. Keep these exactly as they are: code blocks, inline code, file paths, commands, URLs, numbers, technical terms. Applies all projects, all replies.
 
 ## Clarifications
 
-- **ALWAYS** ask clarification questions via `AskUserQuestion` selector (options), never as plain written text. Applies everywhere: normal prompts, plugins, skills, subagent results needing user input. User may miss written questions.
+- When a clarification question is needed, ask it through the `AskUserQuestion` selector (options), not as plain written text, because the user may miss written questions. Applies everywhere: normal prompts, plugins, skills, subagent results needing user input.
 - In `AskUserQuestion` questions and options, never write "I"/"me" or "you"/"your": write **Claude** for the assistant and **{{CALL_NAME}}** for the user. With "I" and "you" it is not always clear who a task is for.
 
 ## Ownership & Attribution

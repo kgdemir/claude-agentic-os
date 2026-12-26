@@ -1,7 +1,7 @@
 # Project Tools Scripts
 
 - Applies whenever user creates/opens a project and asks to build, compile, test, lint, run, publish, deploy, clean, migrate, or similar repeatable operation.
-- **NEVER** run those commands ad hoc each time. Use scripts under `{{PROJECT_ROOT}}/<project-name>/tools/`:
+- Run those operations through scripts under `{{PROJECT_ROOT}}/<project-name>/tools/`, not ad hoc, so flags and environment variables stay the same on every run:
   1. `tools/` missing: create it first.
   2. Needed script missing: create it (e.g. `tools/build.sh`, `tools/test.sh`, `tools/publish.sh`, `tools/deploy.sh`, `tools/run.sh`, `tools/lint.sh`). `#!/usr/bin/env bash`, `set -euo pipefail`, `cd` to project root from script location, `chmod +x`.
   3. Run the script, not the raw commands.
