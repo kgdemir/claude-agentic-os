@@ -33,3 +33,5 @@ renumbered; an accepted ADR is superseded, not rewritten.
 | [0026](0026-windows-git-bash-and-claude-only-text.md) | Git Bash installs on Windows, and plain text kept inside Claude | accepted | 2026-12-14 |
 | [0027](0027-branches-by-model-version.md) | One branch per model generation | accepted | 2026-12-26 |
 | [0028](0028-working-scripts-saved-at-once.md) | Working scripts are saved at once | accepted | 2026-12-26 |
+| [0029](0029-affected-tests-while-working.md) | Affected tests while working, the full suite at set points | accepted | 2026-12-27 |
+| [0030](0030-docs-and-subagent-rules-on-demand.md) | Docs and subagent rules load on demand | accepted | 2026-12-27 |
