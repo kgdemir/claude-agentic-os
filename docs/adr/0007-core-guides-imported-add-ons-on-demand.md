@@ -102,3 +102,11 @@ rebuild) moved out of `core/docs-folder.md` and `core/docs-updates.md` into the
 add-on `features/user-guide.md`, with the trigger "Project has or creates
 `docs/user-guides/`". Core keeps a one-line pointer, so sessions in projects
 without an end-user guide no longer load those rules.
+
+## Amendment 2026-12-27
+
+- `guides/` has one more folder, `models/`: rules for one model generation. It has
+  no row in the trigger table, because `hooks/follow-model.py` sends the text when
+  the session's model needs it (ADR-0031, commit `8720e2b`).
+- The project docs, doc update and `docs/` layout rules left `core/` and are now
+  add-ons under `features/` (ADR-0030, commit `b24eaf7`).

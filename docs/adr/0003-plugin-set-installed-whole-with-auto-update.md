@@ -61,3 +61,9 @@ marketplace is added with 16 named plugins (ADR-0011).
 
 Every plugin is still installed and auto-updated, but eight of them are left
 off on a fresh install and turned on per project when needed (ADR-0024).
+
+## Amendment 2026-12-27
+
+The installer now writes `CAVEMAN_DEFAULT_MODE=off`, not `ultra`. On Opus 5.5 and
+other older models, `hooks/follow-model.py` turns caveman on at `ultra`; on newer
+models it stays off (ADR-0031, commit `8720e2b`).
