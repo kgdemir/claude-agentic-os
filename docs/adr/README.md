@@ -35,3 +35,4 @@ renumbered; an accepted ADR is superseded, not rewritten.
 | [0028](0028-working-scripts-saved-at-once.md) | Working scripts are saved at once | accepted | 2026-12-26 |
 | [0029](0029-affected-tests-while-working.md) | Affected tests while working, the full suite at set points | accepted | 2026-12-27 |
 | [0030](0030-docs-and-subagent-rules-on-demand.md) | Docs and subagent rules load on demand | accepted | 2026-12-27 |
+| [0031](0031-rules-follow-the-model.md) | Rules and caveman level follow the session's model | accepted | 2026-12-27 |

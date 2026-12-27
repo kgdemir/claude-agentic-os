@@ -62,3 +62,9 @@ branch.
 The split is in place: `b5f866b` on `5.5-and-older` and `73b3390` on `main` name
 the models of each branch, and `97eab33` puts the rules in capitals into plain
 wording on `main` only.
+
+## Amendment 2026-12-27
+
+`main` now adapts to older models by itself (ADR-0031), so a machine that uses both
+no longer has to pick a branch. `5.5-and-older` stays for people who want the full
+older rule set, with the same policy: bug and security fixes only.
