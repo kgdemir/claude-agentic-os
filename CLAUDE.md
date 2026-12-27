@@ -26,7 +26,9 @@ per-person placeholders and installs them into `~/.claude`.
   hook registration, auth. Inline Python for JSON edits.
 
 ## Commands
-- `tools/check.sh` — every gate below plus a trial install; CI runs it too.
+- `tools/check.sh` — every gate below plus a trial install, side by side; CI runs it too.
+  `--changed` runs only the gates the uncommitted changes can affect; `--list` names them.
+- `tools/test-check.sh` — which gates `--changed` picks for each kind of path.
 - `tools/test-install.sh` — `install.sh -y` in throwaway homes, on Linux and as
   Git Bash with stub `uname`, `cygpath` and `python3` (ADR-0026).
 - `tools/test-hooks.sh` — sample events through all six hooks, plus the
@@ -52,9 +54,10 @@ per-person placeholders and installs them into `~/.claude`.
 - `python3 -m py_compile .claude/hooks/*.py` — hook syntax check (remove the
   `__pycache__` it leaves; `tools/check.sh` does not leave one).
 
-## Quality gates (must pass before commit)
-- `tools/check.sh` passes; with `tools/leak-names.local` present locally, so the
+## Quality gates
+- `tools/check.sh --changed` passes before a commit, the full `tools/check.sh` before a push; with `tools/leak-names.local` present locally, so the
   leak check runs (CI skips it).
+- A new test script or kind of file gets its line in `gates_for()` in `tools/check.sh`.
 - Every warn or log case added to a hook gets a silent twin in `tools/test-hooks.sh`.
 - Installer changes stay idempotent and never overwrite the person's settings (ADR-0002).
 - A new placeholder needs a matching `sed` expression in `install_file()` (ADR-0001).
