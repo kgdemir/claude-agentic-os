@@ -18,6 +18,7 @@ per-person placeholders and installs them into `~/.claude`.
   `.claude/hooks/log-usage.py` (ADR-0012),
   `.claude/hooks/check-lsp-servers.py` (ADR-0013),
   `.claude/hooks/check-plugin-mention.py` (ADR-0025),
+  `.claude/hooks/follow-model.py` (ADR-0031),
   `.claude/hooks/check-symbol-search.py` (ADR-0016), `.claude/bin/runclaude`,
   `.claude/bin/lsp-setup` (ADR-0018), `.claude/bin/ask-llm`,
   `.claude/bin/ask-llm-web` (ADR-0019, ADR-0020), `.claude/bin/ollama-pick` (ADR-0021),
@@ -31,7 +32,7 @@ per-person placeholders and installs them into `~/.claude`.
 - `tools/test-check.sh` — which gates `--changed` picks for each kind of path.
 - `tools/test-install.sh` — `install.sh -y` in throwaway homes, on Linux and as
   Git Bash with stub `uname`, `cygpath` and `python3` (ADR-0026).
-- `tools/test-hooks.sh` — sample events through all six hooks, plus the
+- `tools/test-hooks.sh` — sample events through all seven hooks, plus the
   usage reports (ADR-0009, ADR-0012, ADR-0016, ADR-0025).
 - `tools/test-lsp-setup.sh` — `lsp-setup` against throwaway projects with stub
   `claude`, `npm` and `rustup` (ADR-0018).
@@ -67,7 +68,8 @@ per-person placeholders and installs them into `~/.claude`.
 ## Conventions
 - Rules are project-agnostic and carry their cost, or a `*Why:*` line when preventive (`CONTRIBUTING.md`, ADR-0008).
 - Branches (ADR-0027): `main` is for the newest model of each family; `5.5-and-older` gets
-  bug and security fixes only, by `git cherry-pick -x` from `main`. Never merge `main` into it.
+  bug and security fixes only, by `git cherry-pick -x` from `main`. On `main`, wording only older
+  models need goes in `guides/models/5.5-and-older.md`, under 10,000 characters with caveman's rules. Never merge `main` into it.
 - Git: stage named paths only — never `git add -A`/`.`.
 - Owner: Kerim Gökhan DEMİR. Never add AI attribution to any file, commit, or PR.
 

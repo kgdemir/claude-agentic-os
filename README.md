@@ -18,7 +18,8 @@ filled in at install time. The rule that keeps every project in that folder is
 optional (`--no-project-location`).
 
 **This branch, `main`, is for Opus 5.6, Sonnet 5.6, Fable 5.2, Haiku 5.5 and later models.**
-For Opus 5.5, Sonnet 5.5 and earlier, use
+On an older model it adapts by itself: a hook sends the extra rules in
+`guides/models/5.5-and-older.md` and turns caveman on (ADR-0031). For the full older rule set, use
 [`5.5-and-older`](https://github.com/kgdemir/claude-agentic-os/tree/5.5-and-older), which gets
 bug and security fixes only: add `-b 5.5-and-older` to the `git clone` line (ADR-0027).
 
@@ -203,6 +204,8 @@ only when `settings.json` does not already carry them:
     project-docs.md              README.md, capabilities.md, SECURITY.md
     docs-updates.md              docs change on request; baseline marker
     docs-folder.md               docs/adr/ and docs/architecture.md (C4)
+  models/
+    5.5-and-older.md             sent by follow-model.py on older models
   plugins/                       read when that plugin is active
     caveman.md                   terse reply style
     context-mode.md              sandboxed tool output
@@ -245,6 +248,10 @@ only when `settings.json` does not already carry them:
                                  commands, gets Claude to offer turning it on;
                                  one naming an on item or "all tools" gets
                                  Claude to use them
+  follow-model.py                SessionStart and PostModelSwitch hook: on 5.5
+                                 and older models sends the text of
+                                 guides/models/5.5-and-older.md and turns
+                                 caveman on; turns it off on newer ones
   check-symbol-search.py         PreToolUse hook on Bash and Grep: warns (never
                                  blocks) when grep, rg, git grep or the Grep
                                  tool searches for one code identifier in
@@ -265,7 +272,7 @@ marketplaces, installs the plugins listed below, enables most of them, and sets
 
 | Plugin | Source | What it adds |
 | --- | --- | --- |
-| caveman | `JuliusBrussee/caveman` | terse reply style; installed at its `ultra` level |
+| caveman | `JuliusBrussee/caveman` | terse reply style; `ultra` on 5.5 and older models, off on newer ones |
 | context-mode | `mksglu/context-mode` | sandboxed search/execute tools that keep raw output out of the context window |
 | drywall | `nikhaldi/drywall` | duplicate-code detection |
 | ecc | `https://github.com/affaan-m/ECC.git` | a large agent, skill and hook collection |
@@ -316,7 +323,8 @@ them. The installer warns when another copy comes first on `PATH`.
 
 Two settings are written for you:
 
-- `CAVEMAN_DEFAULT_MODE=ultra`, so caveman starts at its terse level.
+- `CAVEMAN_DEFAULT_MODE=off`. `hooks/follow-model.py` turns caveman on at its `ultra` level when the
+  session runs on 5.5 or an older model (ADR-0031).
 - `ECC_DISABLED_HOOKS`, which the installer asks about. ECC's gateguard hooks
   interrupt before an edit, a read/write and a shell command to demand a cited
   fact. On a machine you own that is mostly a nag, so the installer offers the
@@ -507,7 +515,7 @@ were copied and merged by hand. Only the points below were tested there.
 **Works as it is**
 
 - The rules, guides and templates, once the placeholders are filled in.
-- All six hooks, registered as `python "C:/Users/<user>/.claude/hooks/<name>.py"`
+- Six of the seven hooks (`follow-model.py` came later and has not run on Windows), registered as `python "C:/Users/<user>/.claude/hooks/<name>.py"`
   and fed sample events through a pipe: each exited 0, and the warning hooks
   printed valid JSON.
 - `statusline.sh` under Git Bash, fed sample JSON: exit 0, with user, folder,

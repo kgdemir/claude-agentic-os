@@ -1001,6 +1001,94 @@ finally:
     else:
         os.environ["CLAUDE_CONFIG_DIR"] = old_config
 
+M = "follow-model.py"
+OLD_RULES, CAVE, BACK = "OLDER MODEL RULES", "CAVEMAN RULES ultra", "no longer apply"
+try:
+    with tempfile.TemporaryDirectory() as config:
+        os.environ["CLAUDE_CONFIG_DIR"] = config
+        os.environ["CLAUDE_PID"] = "4242"
+        def put(path, text):
+            path = os.path.join(config, path)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as fh:
+                fh.write(text)
+        def mode(session):
+            with open(os.path.join(config, ".caveman-sessions", session + ".mode")) as fh:
+                return fh.read()
+        def level_is(name, session, wanted):
+            if mode(session) != wanted:
+                failures.append(f"{name}: caveman level {mode(session)!r}, expected {wanted!r}")
+        put("guides/models/5.5-and-older.md", OLD_RULES)
+        put("plugins/installed_plugins.json", json.dumps(
+            {"plugins": {"caveman@caveman": [{"installPath": os.path.join(config, "cave")}]}}))
+        put("cave/src/hooks/caveman-activate.js", "stub")
+        put("settings.json", json.dumps({"enabledPlugins": {"caveman@caveman": True}}))
+        # Stands in for node: stores the level like the plugin and prints its rules.
+        put("bin/node", f"#!{sys.executable}\n" + """import json, os, sys
+level = os.environ["CAVEMAN_DEFAULT_MODE"]
+session = json.load(sys.stdin)["session_id"]
+with open(os.path.join(os.environ["CLAUDE_CONFIG_DIR"], ".caveman-sessions", session + ".mode"), "w") as fh:
+    fh.write(level)
+print("OK" if level == "off" else "CAVEMAN RULES " + level)
+""")
+        os.chmod(os.path.join(config, "bin", "node"), 0o755)
+        os.environ["PATH"] = os.path.join(config, "bin") + os.pathsep + old_path
+        def start(session, model=None, source="startup"):
+            event = {"hook_event_name": "SessionStart", "source": source, "session_id": session, "cwd": config}
+            return dict(event, model=model) if model else event
+        def switch(session, old, new):
+            return {"hook_event_name": "PostModelSwitch", "source": "command", "session_id": session,
+                    "cwd": config, "from_model": old, "to_model": new}
+        for session in ("a", "b", "c", "d", "e", "f", "g"):
+            put(f".caveman-sessions/{session}.mode", "off")
+
+        expect("start on a new model (silent)", M, start("a", "claude-opus-5-6"), None)
+        expect("new to new model (silent)", M, switch("a", "claude-opus-5-6", "claude-haiku-5-5"), None)
+        put(".caveman-sessions/a.mode", "lite")
+        expect("compact on a new model (silent)", M, start("a", source="compact"), None)
+        level_is("a level picked by hand stands", "a", "lite")
+        expect("switch to an older model", M, switch("a", "claude-haiku-5-5", "claude-opus-5-5"), OLD_RULES)
+        level_is("switch to an older model", "a", "ultra")
+        expect("older to older model (silent)", M, switch("a", "claude-opus-5-5", "claude-sonnet-5"), None)
+        expect("compact on an older model", M, start("a", source="compact"), OLD_RULES)
+        expect("clear keeps the older model", M, start("b", source="clear"), CAVE)
+        expect("back to a new model", M, switch("a", "claude-sonnet-5", "claude-opus-5-6"), BACK)
+        level_is("back to a new model", "a", "off")
+        expect("clear on a new model (silent)", M, start("c", source="clear"), None)
+        expect("start on an older model", M, start("d", "claude-opus-5-5[1m]"), CAVE)
+        put(".caveman-sessions/d.mode", "off")
+        expect("resume on the same older model (silent)", M, start("d", "claude-opus-5-5", "resume"), None)
+        level_is("caveman stopped by hand stays off", "d", "off")
+        put(".caveman-sessions/e.mode", "ultra")
+        # Caveman has already sent its rules on this resume, so they must be taken back.
+        expect("resume a session from before this hook", M, start("e", "claude-opus-5-6", "resume"), BACK)
+        put(".caveman-sessions/h.mode", "off")
+        expect("the same, with caveman off (silent)", M, start("h", "claude-opus-5-6", "resume"), None)
+        level_is("resume a session from before this hook", "e", "off")
+        for old in ("claude-3-5-haiku-20241022", "claude-opus-4-20250514", "claude-fable-5-1", "claude-haiku-4-5"):
+            shutil.rmtree(os.path.join(config, ".follow-model"))
+            expect(f"older name {old}", M, start("f", old), OLD_RULES)
+        for new in ("claude-fable-5-2", "claude-opus-6", "claude-sonnet-5-10", "some-other-model"):
+            shutil.rmtree(os.path.join(config, ".follow-model"))
+            expect(f"new or unknown name {new} (silent)", M, start("g", new), None)
+        run(M, start("f", "claude-opus-5-5"))
+        expect("start with no model named (silent)", M, start("g"), None)
+        expect("clear after a start with no model (silent)", M, start("g", source="clear"), None)
+        put("project/.claude/settings.local.json", json.dumps({"enabledPlugins": {"caveman@caveman": False}}))
+        began = time.monotonic()
+        expect("caveman off in the project: the rules alone", M,
+               dict(start("i", "claude-opus-5-5"), cwd=os.path.join(config, "project")), OLD_RULES)
+        if time.monotonic() - began > 2:
+            failures.append("caveman off in the project: the hook waited for a level that never comes")
+        expect("no caveman level kept: the rules alone", M, switch("no-cave", "claude-opus-5-6", "claude-opus-5"), OLD_RULES)
+finally:
+    os.environ["PATH"] = old_path
+    os.environ.pop("CLAUDE_PID", None)
+    if old_config is None:
+        os.environ.pop("CLAUDE_CONFIG_DIR", None)
+    else:
+        os.environ["CLAUDE_CONFIG_DIR"] = old_config
+
 shutil.rmtree(NET_STUB)
 shutil.rmtree(NET_CONFIG)
 

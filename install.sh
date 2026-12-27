@@ -536,7 +536,8 @@ fi
 # A line with no plugin names installs every plugin the marketplace lists, so an
 # upstream split does not need a change here; a line with names installs only
 # those, for a marketplace that publishes far more than the pack uses.
-#   caveman       terse reply style; set to its "ultra" level below
+#   caveman       terse reply style; off on the newest models, "ultra" on 5.5
+#                 and older ones (hooks/follow-model.py)
 #   context-mode  sandboxed search/execute tools that keep raw bytes out of context
 #   drywall       duplicate-code detection
 #   ecc           a large agent/skill/hook collection
@@ -829,7 +830,8 @@ for plugin_id in ids:
 
 env = data.setdefault("env", {})
 if any(i.startswith("caveman@") for i in ids):
-    env["CAVEMAN_DEFAULT_MODE"] = "ultra"
+    # Off by default; hooks/follow-model.py turns "ultra" on for 5.5 and older models.
+    env["CAVEMAN_DEFAULT_MODE"] = "off"
 hooks = os.environ.get("ECC_DISABLED_HOOKS", "").strip()
 if hooks:
     env["ECC_DISABLED_HOOKS"] = hooks
@@ -1244,6 +1246,9 @@ fi
 #   check-plugin-mention.py UserPromptSubmit: a prompt naming a plugin, skill,
 #                          command or agent that is installed but off, one
 #                          that is on, or asking for all tools (ADR-0025)
+#   follow-model.py        SessionStart and PostModelSwitch: on 5.5 and older
+#                          models sends guides/models/5.5-and-older.md and
+#                          turns caveman on; turns it off on newer ones
 #   check-symbol-search.py a grep, rg, git grep or Grep search for one code
 #                          identifier in files whose language server can
 #                          start; points to the LSP tool (ADR-0016)
@@ -1354,6 +1359,8 @@ if command -v "$PYTHON" >/dev/null 2>&1; then
   install_hook check-lsp-servers.py '' 'LSP server check' SessionStart
   install_hook check-symbol-search.py 'Bash|Grep' 'symbol search hook'
   install_hook check-plugin-mention.py '' 'plugin mention hook' UserPromptSubmit
+  install_hook follow-model.py '' 'model rules hook' SessionStart
+  install_hook follow-model.py '' 'model rules hook (model switch)' PostModelSwitch
 else
   echo "!! $PYTHON not found; skipping the hooks" >&2
 fi

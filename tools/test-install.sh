@@ -86,7 +86,7 @@ hooks = json.load(open(os.path.join(dest, "settings.json"))).get("hooks", {})
 commands = [h["command"] for entries in hooks.values() for e in entries for h in e["hooks"]]
 bash = [c for c in commands if "check-bash-command.py" in c]
 wrong = [c for c in commands if not c.startswith(f"python -X utf8 \"{dest}/hooks/")]
-if len(bash) != 1 or wrong or len(commands) != 7:
+if len(bash) != 1 or wrong or len(commands) != 9:
     sys.exit(f"windows: hooks {commands}")
 ' || fail "windows: hooks not registered once each as python -X utf8 \"C:/...\""
 row_is windows "$TEXT_ROW_CLAUDE"

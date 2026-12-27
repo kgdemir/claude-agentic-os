@@ -15,7 +15,7 @@ no details.
 
 It is an installer, so read it before you run it. In full it can:
 
-- write Markdown rules, templates, six hook scripts and a statusline into
+- write Markdown rules, templates, seven hook scripts and a statusline into
   `~/.claude/`, backing up every file whose content it changes as
   `<name>.backup-<timestamp>`;
 - merge keys into `~/.claude/settings.json`, never overwrite the file;
