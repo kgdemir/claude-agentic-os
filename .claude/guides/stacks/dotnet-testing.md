@@ -12,3 +12,5 @@ Applies to .NET test projects (xUnit, NUnit, MSTest). Test gate: `~/.claude/guid
   *Why: a mock of LINQ-to-entities accepts queries the real provider cannot translate.*
 - **Time and randomness are injected** (`TimeProvider`, a seeded `Random`).
   *Why: tests that read the real clock fail at midnight, month end or on a slow CI machine.*
+- **Affected tests only, while working:** `dotnet test <Tests.csproj>` for each test project that references the changed project, narrowed with `--filter "FullyQualifiedName~<Namespace or class>"`. When to run the full suite: `~/.claude/guides/features/testing-strategy.md`.
+  *Why: `dotnet test` does not pick tests by change, and a mistyped filter can match no test, so read the test count.*

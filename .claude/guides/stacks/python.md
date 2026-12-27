@@ -8,6 +8,8 @@ Applies to projects with `pyproject.toml`, `requirements*.txt` or Python scripts
   *Why: an unpinned install on another machine resolves newer, different versions.*
 - **Lint and test gates: `ruff check` (and `ruff format --check`), `pytest`,** run from `tools/lint.sh` and `tools/test.sh`.
   *Why: the same zero-warning gate as other stacks; Python has no compiler to catch typos.*
+- **Affected tests only, while working:** name the test files (`pytest tests/test_orders.py`), or `pytest --testmon` when the project already has `pytest-testmon`. When to run the full suite: `~/.claude/guides/features/testing-strategy.md`.
+  *Why: `pytest` alone does not pick tests by change; `pytest-testmon` does, but it is one more dependency.*
 - **Every network call has a timeout** (`requests.get(url, timeout=...)`, `httpx` timeouts).
   *Why: `requests` has no default timeout, so one stalled server hangs the process forever.*
 - **Run scripts that read untrusted files with `python -I`**, from a directory other than the files'.

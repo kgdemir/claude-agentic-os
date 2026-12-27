@@ -22,3 +22,18 @@ Proving a test can fail is core: `~/.claude/guides/core/agent-working-rules.md` 
   *Why: a coverage target gets met with tests that execute code without asserting anything.*
 - **Test data comes from builders with sensible defaults,** each test setting only the fields it is about.
   *Why: a shared fixture that every test leans on breaks dozens of tests at once when one needs a change.*
+
+## Which tests to run when
+
+- **While working, run only the tests the change can affect:** the changed module's own tests and those of the code that uses it. Save it as `tools/test.sh --changed`; the flags are in the stack guides. A suite that finishes in under a minute runs whole every time.
+  *Why: a slow suite after every edit costs more waiting than it finds, and gets skipped when it matters.*
+- **Run the full suite at set points:** before a push or merge to a shared branch, in CI, and before a release or deploy.
+  *Why: picking tests is a guess about what depends on what; the full run catches what the guess missed.*
+- **Run the full suite at once when the change reaches everything:** dependencies or the lockfile, build or test configuration, shared test helpers, a database schema, CI or the gate script itself, or a file the picker has no rule for.
+  *Why: these change how every test runs, and a picker that follows imports does not see them.*
+- **Slow parts that do not depend on each other run side by side,** inside the test script: separate suites, projects or shards, each with its own data and ports, no more at once than the machine has cores for.
+  *Why: the full run gets shorter with no test dropped; shared data or an overloaded machine turns it flaky instead.*
+- **No test picked is not a pass.** Find the test that covers the change, add one, or run the full suite.
+  *Why: import-based pickers miss dynamic imports, child processes, config and data files, and can report success on zero tests.*
+- **Say which tests ran:** "affected tests pass, full suite not run", never just "tests pass".
+  *Why: a partial run reported as a full one is acted on as a full one.*

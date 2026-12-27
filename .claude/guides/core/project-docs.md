@@ -10,7 +10,7 @@
 - Architecture table: layer, project/folder, responsibility. One line naming the solution or workspace file.
 - Stack: per layer with major versions and key build flags (the stack guide names them), state management approach, notable libraries.
 - Commands: dev, build, lint, test, run per part, pointing to `tools/` scripts. Note platform-specific build limits.
-- Quality gates that must pass before commit (warnings as errors, lint with zero warnings, no lint-disable comments, tests, contract checks; the stack guide names the exact flags).
+- Quality gates, and whether each must pass before a commit or before a push (warnings as errors, lint with zero warnings, no lint-disable comments, tests, contract checks; the stack guide names the exact flags).
 - Documentation section linking `capabilities.md`, `SECURITY.md`, ADRs, user guide, tools/PoCs, `CLAUDE.md`.
 
 ## capabilities.md

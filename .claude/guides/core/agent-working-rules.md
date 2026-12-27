@@ -32,7 +32,7 @@ it stops. When one happens, replace the *Why* line with its *Cost*.
 
 ## 3. Background work and delegation
 
-- **One reviewer per diff.** If a specialist review already covers the change, do not also launch a general review pass over the same files.
+- **One reviewer per diff.** If a specialist review already covers the change, do not also launch a general review pass over the same files. Ask the reviewer for gaps in correctness and in what was requested, not style.
 - **Never review a tree that is still being edited.** The review snapshots the files, goes stale immediately, and its findings arrive already fixed.
 - **`tail -f` is wrong for a one-shot outcome.** It never exits, so the watcher stays armed until timeout, long after the awaited line appeared. For "tell me when X finishes", poll: `until grep -q PATTERN file; do sleep 2; done`. Reserve a streaming follow for genuinely repeating events.
 - **Stop what you started.** Before finishing, stop every dev server, watcher or background job you started, unless the user asked for it to keep running and knows how to stop it. Never leave a port bound.
