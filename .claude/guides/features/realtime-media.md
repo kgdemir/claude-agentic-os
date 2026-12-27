@@ -2,7 +2,7 @@
 
 Applies when a project has realtime messaging (WebSocket, SignalR, Socket.IO, SSE) or live
 audio/video (WebRTC, an SFU such as mediasoup or LiveKit). Adds to the core docs rules in
-`~/.claude/guides/core/project-docs.md`.
+`~/.claude/guides/features/project-docs.md`.
 
 - `README.md` architecture table: one line naming the realtime and media transport.
 - `capabilities.md` tech stack: the realtime and media components with versions and the

@@ -61,6 +61,7 @@ needs a matching `sed` expression in `install_file()`.
 ## Before opening a pull request
 
 ```sh
+tools/check.sh --changed                # while working: only the gates your changes can affect
 tools/check.sh                          # every gate, as CI runs them
 bash -n install.sh                      # syntax
 shellcheck install.sh .claude/bin/runclaude .claude/statusline.sh   # if available

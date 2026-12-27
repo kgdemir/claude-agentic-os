@@ -427,8 +427,8 @@ for OLD in agent-working-rules project-tools project-claude-md project-docs \
 done
 
 # Guides that moved between folders; the copy in the old folder would be a
-# stale second rule (lsp.md: tools/ to core/, ADR-0017).
-for OLD in tools/lsp; do
+# stale second rule (lsp.md: tools/ to core/, ADR-0017; the docs guides: core/ to features/, ADR-0030).
+for OLD in tools/lsp core/project-docs core/docs-updates core/docs-folder; do
   if [ -f "$DEST/guides/$OLD.md" ]; then
     mv "$DEST/guides/$OLD.md" "$DEST/guides/$OLD.md.backup-$STAMP"
     echo "    moved old  $DEST/guides/$OLD.md.backup-$STAMP"
@@ -1160,7 +1160,7 @@ fi
 #   env.CLAUDE_CODE_AUTO_COMPACT_WINDOW
 #                              every request re-reads the whole conversation;
 #                              compacting at this many tokens keeps that bounded
-# README.md and guides/core/agent-working-rules.md quote these two values; change
+# README.md and guides/tools/subagents.md quote these two values; change
 # them there too. tools/check-values.sh fails when they drift.
 SUBAGENT_CACHE_TTL="1h"
 AUTO_COMPACT_WINDOW="250000"

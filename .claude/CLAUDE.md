@@ -24,9 +24,6 @@ Detailed rules live in `~/.claude/guides/`. These apply to every project.
 - Agent working rules (verification, diagnosis, background work, git, code quality, memory, safety): @~/.claude/guides/core/agent-working-rules.md
 - Build/test/deploy via `tools/` scripts: @~/.claude/guides/core/project-tools.md
 - Project `CLAUDE.md` (template `~/.claude/templates/project-claude-template.md`): @~/.claude/guides/core/project-claude-md.md
-- `README.md`, `capabilities.md`, `SECURITY.md`: @~/.claude/guides/core/project-docs.md
-- Doc updates only on request, baseline marker, when to rebuild the PDF: @~/.claude/guides/core/docs-updates.md
-- `docs/adr/` + `docs/user-guides/` (ADR template `~/.claude/templates/adr-template.md`): @~/.claude/guides/core/docs-folder.md
 - Code lookups (definitions, references, callers) through the `LSP` tool, not grep: @~/.claude/guides/core/lsp.md
 - Downloads on a hotspot or unknown network wait for a yes (10 MB limit): @~/.claude/guides/core/network-downloads.md
 {{PROJECT_LOCATION_IMPORT}}
@@ -69,6 +66,9 @@ with the Read tool before working on that part, and follow it.
 | Logging beyond the console, tracing or metrics | `~/.claude/guides/features/observability.md` |
 | Project has or creates `docs/user-guides/` (end-user guide) | `~/.claude/guides/features/user-guide.md` |
 | Project stores or processes personal data (names, contacts, ids, location, health, payment) | `~/.claude/guides/features/privacy.md` |
+| New project, a missing `README.md`, `capabilities.md` or `SECURITY.md`, or a task that writes them | `~/.claude/guides/features/project-docs.md` |
+| Asked to update the docs, or a code change makes a doc out of date | `~/.claude/guides/features/docs-updates.md` |
+| Writing an ADR, `docs/architecture.md`, or creating `docs/` | `~/.claude/guides/features/docs-folder.md` |
 | Project has tests, or a task adds or changes them | `~/.claude/guides/features/testing-strategy.md` |
 | Task about speed, memory, load or bundle size, or a launch expecting real traffic | `~/.claude/guides/features/performance.md` |
 | HTTP caching, in-memory or distributed caches | `~/.claude/guides/features/caching.md` |
@@ -81,6 +81,7 @@ with the Read tool before working on that part, and follow it.
 | Project has a web or desktop UI | `~/.claude/guides/features/accessibility.md` |
 | Project serves HTML or an API called from a browser | `~/.claude/guides/features/web-security.md` |
 | Project tags releases, publishes packages or images, or keeps `CHANGELOG.md` | `~/.claude/guides/features/releases.md` |
+| Starting, briefing or messaging a subagent | `~/.claude/guides/tools/subagents.md` |
 | Security review or audit, code review, clean-up, debugging, test-first work, a multi-step plan, or writing a skill, hook or plugin | `~/.claude/guides/tools/skills.md` |
 | caveman plugin active (`CAVEMAN MODE` at session start) | `~/.claude/guides/plugins/caveman.md` |
 | context-mode tools (`ctx_*`) available | `~/.claude/guides/plugins/context-mode.md` |

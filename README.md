@@ -151,9 +151,6 @@ only when `settings.json` does not already carry them:
                                  code quality, decisions and memory
     project-tools.md             repeatable commands live in tools/ scripts
     project-claude-md.md         each project keeps its own CLAUDE.md
-    project-docs.md              README.md, capabilities.md, SECURITY.md
-    docs-updates.md              docs change on request; baseline marker
-    docs-folder.md               docs/adr/ and docs/architecture.md (C4)
     lsp.md                       code lookups through the LSP tool, not grep
     network-downloads.md         downloads on a hotspot or unknown network wait
                                  for a yes; 10 MB limit
@@ -181,6 +178,7 @@ only when `settings.json` does not already carry them:
     github-actions.md            SHA-pinned actions, least privilege, no script injection
     dependency-updates.md        Dependabot/Renovate grouping, majors one at a time
     skills.md                    which skill, review command or plugin to use for a task
+    subagents.md                 the brief, cache lifetime, usage limits
     lsp-servers.md               check and install language servers for the LSP tool
   features/                      read when the project has that feature
     realtime-media.md            WebSocket, SignalR, WebRTC, SFU: docs and hub rules
@@ -197,10 +195,14 @@ only when `settings.json` does not already carry them:
     web-security.md              HSTS, CSP, headers, CORS, uploads, OWASP Top 10
     releases.md                  Conventional Commits, SemVer, Keep a Changelog
     privacy.md                   personal data: minimise, retention, erasure, no PII in logs
-    testing-strategy.md          test pyramid, real dependencies, flaky tests, coverage
+    testing-strategy.md          test pyramid, real dependencies, flaky tests, coverage,
+                                 affected tests while working, full suite before a push
     performance.md               measure first, budgets, percentiles, profiling, load tests
     caching.md                   TTLs, keys, private responses, stampede, fallback
     user-guide.md                docs/user-guides/ pages, combined.md and the PDF
+    project-docs.md              README.md, capabilities.md, SECURITY.md
+    docs-updates.md              docs change on request; baseline marker
+    docs-folder.md               docs/adr/ and docs/architecture.md (C4)
   plugins/                       read when that plugin is active
     caveman.md                   terse reply style
     context-mode.md              sandboxed tool output
@@ -626,7 +628,9 @@ report a problem.
 
 | Command | What it does |
 | --- | --- |
-| `tools/check.sh` | every gate before a commit; CI (`.github/workflows/ci.yml`) runs the same script |
+| `tools/check.sh` | every gate, side by side: before a push; CI (`.github/workflows/ci.yml`) runs the same script |
+| `tools/check.sh --changed` | only the gates the uncommitted changes can affect: while working and before a commit; `--list` names them (ADR-0029) |
+| `tools/test-check.sh` | checks which gates `--changed` picks for each kind of path |
 | `tools/test-install.sh` | runs `install.sh -y` in throwaway homes, on Linux and as Git Bash with stub `uname`, `cygpath` and a Store-alias `python3`: paths, hook commands, the plain-text row (ADR-0026) |
 | `tools/test-hooks.sh` | feeds sample events to the hooks; each warn, block or log case has a silent twin, a stub `nmcli` and a stub `netsh` fake the network, and the usage reports are checked |
 | `tools/test-ask-llm.sh` | runs `ask-llm` against a stub `llm` (chain, empty answers, `--private`, missing tools) and `ask-llm-web`'s answer wait against a fake page |

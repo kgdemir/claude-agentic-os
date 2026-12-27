@@ -38,13 +38,8 @@ it stops. When one happens, replace the *Why* line with its *Cost*.
 - **Stop what you started.** Before finishing, stop every dev server, watcher or background job you started, unless the user asked for it to keep running and knows how to stop it. Never leave a port bound.
   *Why: a forgotten server holds the port, and the next run fails with "address in use" or, worse, talks to the stale build.*
 - **Do not idle-wait on work that reports back by itself.** Background jobs and subagents announce their own completion.
-- **Know the subagent cache TTL before you wait on one.** Subagent prompt caches live 5 minutes by default. `install.sh` sets `subagentPromptCacheTtl` to `1h`, but `1h` is silently ignored while a Claude subscription is in overage. Without that setting, or when in doubt, assume 5 minutes. Once a subagent is idle past its TTL, its next request pays for its whole history again.
-- **A subagent never waits past its TTL in one command:** at most 4 minutes on a 5-minute cache, 55 minutes on a 1-hour cache. Poll in short chunks (`until <check>; do sleep 30; done` with a bounded loop count, or repeated short checks) instead of one long `sleep` or one long blocking call.
-- **Brief a subagent so it can finish without asking back.** Every brief has a `Goal:` line (one sentence), a `Files:` line (the files or paths involved, plus what is already known or ruled out) and a `Done:` line (the output wanted and how it is checked). If something is unclear, the agent picks the safest reading, says which one in its result, and does not stop to ask. A subagent waiting on a question sits idle while its cache expires. The `check-agent-brief.py` hook reminds you when a brief lacks one of the three lines (warn-only, never blocks); `Explore`, `claude-code-guide`, `statusline-setup` and forks are exempt.
-- **The main session manages; agents carry out orders.** Write the brief as orders: "Do X. Commit after Y. Stop at Z and report." Never "consider", "you may", "if useful". Put every limit in the first brief: time and usage budget, stop points, commit points, what not to touch. The agent carries them out and reports; it does not widen or renegotiate the scope, and rulings come from the main session. A correction is also a short, exact order.
-  *Cost: a note sent to a running implementer seemed ignored; a message reaches an agent only at its next tool call, and the agent hit the usage limit first, its work half done.*
-- **Agents stay inside the 5-hour and weekly limits.** A subagent spends the same plan limit as the main session, and one that hits it stops mid-task. The model cannot see the limits; the statusline saves them to `~/.claude/usage/limits.json`, and `check-agent-brief.py` adds both numbers to the context when one is high and blocks new agents near the limit (ADR-0015). When usage is high, give agents small tasks with an early stop point, order a running one to stop at its next checkpoint and report, or do the work in the main session.
-- **Never message a subagent that has been idle past its TTL.** Its cache is gone, so waking it re-sends its whole history at full price — more than a new agent costs. Start a fresh one with a short brief: the goal, the files involved, what is already done. Within the TTL, messaging it is the cheaper option.
+- **Before starting, briefing or messaging a subagent, read `~/.claude/guides/tools/subagents.md`:** the brief, the cache lifetime and the usage limits.
+  *Why: a badly briefed or idle agent spends the plan's limit and returns nothing usable.*
 
 ## 4. Reproducible tooling
 
@@ -54,7 +49,7 @@ it stops. When one happens, replace the *Why* line with its *Cost*.
 
 ## 5. Documentation
 
-- **Update docs only when asked**; **expensive regeneration only when the change reaches the output**; **baseline marker, never a hash-only commit.** Full rules and costs: `~/.claude/guides/core/docs-updates.md`.
+- **Update docs only when asked:** after a code change, name the doc that needs a line and stop; **expensive regeneration only when the change reaches the output**; **baseline marker, never a hash-only commit.** Full rules and costs: `~/.claude/guides/features/docs-updates.md`.
 
 ## 6. Version control
 
@@ -78,7 +73,7 @@ it stops. When one happens, replace the *Why* line with its *Cost*.
 
 ## 8. Decisions and memory
 
-- **Record architectural decisions where the code lives.** After a commit that lands a real architectural choice, write an ADR (`~/.claude/guides/core/docs-folder.md`, template `~/.claude/templates/adr-template.md`). Skip trivial, cosmetic and cleanup commits. Rationale kept only in commit messages is rationale nobody finds.
+- **Record architectural decisions where the code lives.** After a commit that lands a real architectural choice, write an ADR (`~/.claude/guides/features/docs-folder.md`, template `~/.claude/templates/adr-template.md`). Skip trivial, cosmetic and cleanup commits. Rationale kept only in commit messages is rationale nobody finds.
 - **One fact per memory file, with an index of pointers.** Never inline content into the index, and leave no file the index does not reference.
 - **Keep `MEMORY.md` inside its load limit.** Only the first 200 lines or 25KB load at session start, whichever comes first; the rest is dropped. One line per entry, about 150 characters: title plus the hook needed to judge relevance. Commit hashes, PR numbers and other detail go in the topic file. After every memory write, check `wc -lc MEMORY.md`; near the limit, shorten the longest lines first (`awk '{print length, NR}' MEMORY.md | sort -rn | head`), then merge or drop stale entries. When a memory is merged, superseded or wrong, delete its file and its index line together.
   *Cost: an index grew to 25KB; its last 4 of 126 lines were cut and those memories never loaded.*

@@ -43,7 +43,7 @@ Run through `tools/` scripts (see global rules); raw commands listed for referen
 
 ## Docs
 - `README.md` — overview, architecture, commands, quality gates.
-- Docs change only on request (`~/.claude/guides/core/docs-updates.md`); after a code change, name the doc that needs a line and stop.
+- Docs change only on request (`~/.claude/guides/features/docs-updates.md`); after a code change, name the doc that needs a line and stop.
 - `capabilities.md` — authoritative feature + tech-stack reference; ends with the `DOC-BASELINE` marker.
 - `SECURITY.md` — security policy and posture.
 - User guide in `docs/user-guides/`. When asked to edit: update `PROGRESS.md`, regenerate `combined.md` / `combined.pdf` via `tools/<guide script>` (PDF only if a guide page changed; always A4).

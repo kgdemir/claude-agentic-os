@@ -92,7 +92,13 @@ if len(bash) != 1 or wrong or len(commands) != 7:
 row_is windows "$TEXT_ROW_CLAUDE"
 
 # Linux: ask-llm comes with the launcher; with neither, plain text stays in Claude.
+# An older pack left the docs guides in core/: that copy must not stay readable.
+MOVED="$WORK/no-launcher/home/.claude/guides"
+mkdir -p "$MOVED/core"
+echo old >"$MOVED/core/docs-updates.md"
 run no-launcher linux --no-launcher
+[ ! -e "$MOVED/core/docs-updates.md" ] && ls "$MOVED"/core/docs-updates.md.backup-* >/dev/null 2>&1 &&
+  [ -f "$MOVED/features/docs-updates.md" ] || fail "no-launcher: the old core/docs-updates.md was not moved aside"
 row_is no-launcher "$TEXT_ROW_CLAUDE"
 
 # ask-llm installed before: -y keeps it, a "no" is kept by later -y runs, and

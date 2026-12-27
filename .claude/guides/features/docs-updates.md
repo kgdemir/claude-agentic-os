@@ -34,4 +34,4 @@ Applies to `capabilities.md`, `README.md`, `docs/adr/README.md`, `docs/user-guid
 ## ADRs
 
 - The exception to "only on request": write one after a commit that lands an architectural
-  decision, as `~/.claude/guides/core/docs-folder.md` says.
+  decision, as `~/.claude/guides/features/docs-folder.md` says.
